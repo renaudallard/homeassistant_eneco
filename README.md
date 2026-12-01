@@ -536,8 +536,10 @@ names the month of its price, as Belgian Electricity Prices does in its
 `snapshot_publication` attribute, is followed the moment it names the current
 month and does not say its card is stale: on 1 December 2026 that was at
 01:01. Last month's price is never sent, and the request waits for the new
-card however late it comes. A sensor that names no month is only taken from
-06:00 on the 1st, since around midnight it can still hold last month's price. Each
+card however late it comes. A sensor that names no month, or whose card
+label gives none that can be read (a quarter, or nothing), is only taken from
+06:00 on the 1st, since around midnight it can still hold last month's price;
+a label such as `2026-12` counts when it gives the current month. Each
 month is handled once, and a restart does not send it again. Nothing is sent
 when the portal already has the amount: as the current reimbursement, as a
 change waiting for its day, or as the newest change in its history, which is

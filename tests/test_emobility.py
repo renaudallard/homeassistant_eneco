@@ -285,7 +285,12 @@ def test_the_month_of_a_card_label(label: str, month: tuple[int, int] | None) ->
         ("0.51", {}, Decimal("0.51")),
         ("0.434382", {"snapshot_publication": "Août 2026"}, Decimal("0.44")),
         ("0.515982", {"snapshot_publication": "july 2026"}, None),
-        ("0.515982", {"snapshot_publication": "no month"}, None),
+        # Labels naming no month that can be read are no reason to wait.
+        ("0.515982", {"snapshot_publication": "Q3 2026"}, Decimal("0.52")),
+        ("0.515982", {"snapshot_publication": ""}, Decimal("0.52")),
+        ("0.515982", {"snapshot_publication": "Custom formula"}, Decimal("0.52")),
+        ("0.515982", {"snapshot_publication": "2026-08"}, Decimal("0.52")),
+        ("0.515982", {"snapshot_publication": "2026-07"}, Decimal("0.52")),
         ("0.515982", {"snapshot_stale": True}, None),
         ("unavailable", {}, None),
         ("nan", {}, None),
@@ -301,6 +306,34 @@ async def test_the_price_rounded_up_once_it_is_this_months(
     proposal = propose(hass, PRICE, dt_util.now())
     assert proposal.amount == amount
     assert (proposal.reason is None) == (amount is not None)
+
+
+@pytest.mark.parametrize(
+    ("label", "ready"),
+    [
+        (None, False),
+        ("", False),
+        ("Q3 2026", False),
+        # Ecopower dates its card by the month before: not this month's yet.
+        ("2026-08", False),
+        ("2026-09", True),
+        ("september 2026", True),
+        ("august 2026", False),
+    ],
+)
+async def test_what_is_trusted_in_the_night_of_the_first(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, label: str | None, ready: bool
+) -> None:
+    """Before 06:00 on the 1st only a label naming this month is taken."""
+    freezer.move_to("2026-09-01T01:00:00+00:00")
+    attributes = {} if label is None else {"snapshot_publication": label}
+    hass.states.async_set(PRICE, "0.515982", attributes)
+    assert (propose(hass, PRICE, dt_util.now()).amount is not None) is ready
+
+    freezer.move_to("2026-09-01T04:00:00+00:00")
+    assert (propose(hass, PRICE, dt_util.now()).amount is not None) is (
+        label != "august 2026"
+    )
 
 
 async def test_the_month_price_is_asked_for_once(

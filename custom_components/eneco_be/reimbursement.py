@@ -113,6 +113,7 @@ _MONTHS: Final[dict[str, int]] = {
 }
 _MONTH_RE: Final = re.compile(r"\b([a-z]{3,9}) (20\d\d)\b")
 _NUMERIC_MONTH_RE: Final = re.compile(r"\b(0[1-9]|1[0-2])/(20\d\d)\b")
+_ISO_MONTH_RE: Final = re.compile(r"\b(20\d\d)-(0[1-9]|1[0-2])\b")
 _MAX_LABEL: Final = 200
 
 
@@ -138,6 +139,16 @@ def label_month(label: str) -> tuple[int, int] | None:
     if numeric := _NUMERIC_MONTH_RE.search(folded):
         return int(numeric.group(2)), int(numeric.group(1))
     return None
+
+
+def _iso_month(label: str) -> tuple[int, int] | None:
+    """Return the year and month a label gives as 2026-12, if it does.
+
+    Good to say a price is this month's, not that it is not: Ecopower dates
+    its card by the month its index settled, the one before.
+    """
+    match = _ISO_MONTH_RE.search(label[:_MAX_LABEL])
+    return (int(match.group(1)), int(match.group(2))) if match else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,9 +199,10 @@ def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
     """Return the price rounded up to the cent, once it is this month's.
 
     A sensor naming the month its price is for must name this one and not
-    say it is stale. One that names none is taken as it is, from 06:00 on
-    the 1st. On two bands,
-    the price is the mean of the day and night prices.
+    say it is stale. One that names none, or whose label gives none that
+    can be read (a quarter, nothing at all), is taken as it is, from 06:00
+    on the 1st. On two bands, the price is the mean of the day and night
+    prices.
     """
     price = _price(hass, entity_id)
     if price is None:
@@ -199,10 +211,17 @@ def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
     attributes = state.attributes if state is not None else {}
     if attributes.get(ATTR_STALE) is True:
         return Proposal(None, "the price sensor says its price is stale")
-    label = attributes.get(ATTR_PUBLICATION)
-    if label is not None and label_month(str(label)) != (now.year, now.month):
+    label = str(attributes.get(ATTR_PUBLICATION) or "")
+    this_month = (now.year, now.month)
+    named = label_month(label)
+    if named is not None and named != this_month:
         return Proposal(None, "the price sensor does not have this month's price yet")
-    if label is None and now.day == 1 and now.time() < RUN_FROM:
+    if (
+        named is None
+        and _iso_month(label) != this_month
+        and now.day == 1
+        and now.time() < RUN_FROM
+    ):
         return Proposal(None, "the price sensor does not say its price is this month's")
     if (bands := band_sensors(hass, entity_id)) is not None:
         day, night = (_price(hass, band) for band in bands)
