@@ -230,6 +230,8 @@ def charging_sensors(
     A card another entry of the same login already has sensors for is left
     to that entry: a second set under the same ids would be refused.
     """
+    if not coordinator.read:
+        return []
     registry = er.async_get(hass)
     evses = coordinator.data.evses
     entities: list[SensorEntity] = [
@@ -259,7 +261,10 @@ def async_prune_charging(
     """Take away what is no longer read: everything, or the cards that are gone.
 
     With no coordinator the reading is switched off, and the status goes too.
+    Nothing is taken away on a read that failed: it says nothing of the cards.
     """
+    if coordinator is not None and not coordinator.read:
+        return
     cards = set(coordinator.data.sessions) if coordinator is not None else set()
     if coordinator is None:
         registry = er.async_get(hass)

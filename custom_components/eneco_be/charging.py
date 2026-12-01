@@ -91,6 +91,9 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         # newer, and the cards already looked a year back for.
         self._last: dict[str, ChargeSession] = {}
         self._looked_far: set[str] = set()
+        # Whether a read ever went through: until one has there is no data,
+        # and nothing to make sensors of.
+        self.read = False
 
     def _since(self, card: str, now: datetime, until: datetime) -> datetime:
         """Return from when to ask for the charges of a card, up to ``until``.
@@ -136,4 +139,5 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
             raise UpdateFailed(str(err)) from err
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
+        self.read = True
         return ChargingData(station.evses, sessions)

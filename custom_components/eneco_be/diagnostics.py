@@ -179,7 +179,7 @@ def _charging(coordinator: ReimbursementCoordinator | None) -> dict[str, Any] | 
     business but the owner's.
     """
     charging = coordinator.charging if coordinator is not None else None
-    if charging is None or charging.data is None:
+    if charging is None or not charging.read:
         return None
     sessions = charging.data.sessions
     return {

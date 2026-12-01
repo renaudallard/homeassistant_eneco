@@ -608,10 +608,11 @@ use* is the portal's word for a car plugged in, charging or not; `idle_since`
 says since when it draws nothing. Charges are listed once billed, so one made
 away from home can show hours or days late. Where a car stood is kept by the
 name and the city of the place only, never the street or the coordinates,
-and the diagnostics name no card and no place. A card the login gains or
-loses is taken up when the entry is next loaded. While the portal cannot be
-read these sensors are unavailable, rather than showing a status that may be
-old.
+and the diagnostics name no card and no place. A card the login gains gets
+its sensors at the next read; one it loses goes when the entry is next
+loaded. While the portal cannot be read these sensors are unavailable,
+rather than showing a status that may be old, and the reimbursement is
+followed all the same.
 
 If the price sensor followed is renamed or removed, nothing can be followed
 any more: a repair card names it until another is chosen under *Configure*, or

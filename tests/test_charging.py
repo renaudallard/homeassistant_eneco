@@ -36,6 +36,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.eneco_be.const import CONF_READ_CHARGING, DOMAIN
 from custom_components.eneco_be.diagnostics import async_get_config_entry_diagnostics
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -246,6 +247,42 @@ async def test_a_read_that_fails_makes_them_unavailable_until_the_next(
     portal.down = False
     await tick(hass, freezer)
     assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
+async def test_charges_that_cannot_be_read_do_not_stop_the_reimbursement(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The entry loads, and the sensors come with the first read that works."""
+    portal.search_status = 500
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert portal.posted != []
+    assert state_of(hass, "sensor.eneco_charge_station_reimbursement").state == "0.44"
+    assert hass.states.get(STATUS) is None
+
+    portal.search_status = 200
+    await tick(hass, freezer)
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
+async def test_a_card_the_login_gains_gets_its_sensors_at_the_next_read(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """With no reload of the entry."""
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    await setup(hass, reading())
+    assert hass.states.get(SPARE_LAST) is None
+
+    portal.cards[SPARE] = [AWAY]
+    await tick(hass, freezer)
+    assert state_of(hass, SPARE_LAST).state == "2026-08-12T09:10:00+00:00"
     assert state_of(hass, ENERGY).state == "24.269"
 
 

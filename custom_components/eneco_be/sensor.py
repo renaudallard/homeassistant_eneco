@@ -35,7 +35,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -166,9 +166,26 @@ async def async_setup_entry(
     if is_emobility(entry):
         station = cast(EmobilityConfigEntry, entry).runtime_data
         async_add_entities(reimbursement_sensors(station))
-        async_prune_charging(hass, entry, station.charging)
-        if station.charging is not None:
-            async_add_entities(charging_sensors(hass, entry, station.charging))
+        charging = station.charging
+        async_prune_charging(hass, entry, charging)
+        if charging is None:
+            return
+        added: set[str | None] = set()
+
+        @callback
+        def _add_new() -> None:
+            """Add the sensors of what a read lists for the first time."""
+            new = [
+                entity
+                for entity in charging_sensors(hass, entry, charging)
+                if entity.unique_id not in added
+            ]
+            added.update(entity.unique_id for entity in new)
+            if new:
+                async_add_entities(new)
+
+        _add_new()
+        entry.async_on_unload(charging.async_add_listener(_add_new))
         return
     bills = entry.runtime_data.bills
     for subentry_id, coordinator in entry.runtime_data.coordinators.items():

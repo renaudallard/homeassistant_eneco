@@ -94,6 +94,8 @@ class Portal:
         self.searches: list[dict[str, Any]] = []
         # Whether the stations cannot be listed at all.
         self.down = False
+        # The status a search for charges is answered with, while not 200.
+        self.search_status = 200
         # The status a change request is answered with, while not 200.
         self.post_status = 200
         # Whether the stations stop being listed once a request was made.
@@ -209,6 +211,8 @@ class Portal:
 
         async def search(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
             self.searches.append(data)
+            if self.search_status != 200:
+                return AiohttpClientMockResponse(method, url, status=self.search_status)
             # As the portal does: no search over more than a year.
             asked = datetime.fromisoformat(data["endDate"]) - datetime.fromisoformat(
                 data["startDate"]

@@ -674,7 +674,10 @@ async def async_setup_emobility(
         coordinator.charging = ChargingCoordinator(
             hass, entry, client, coordinator.station_id
         )
-        await coordinator.charging.async_config_entry_first_refresh()
+        # Not the first refresh that fails the setup: the reimbursement is
+        # followed all the same, and the sensors come with the first read
+        # that goes through.
+        await coordinator.charging.async_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_track_price()
