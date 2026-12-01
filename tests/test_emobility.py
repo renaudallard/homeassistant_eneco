@@ -24,6 +24,7 @@
 
 """Tests for the reimbursement of an e-mobility charge station."""
 
+import asyncio
 from collections.abc import AsyncGenerator
 from datetime import timedelta
 from decimal import Decimal
@@ -118,12 +119,22 @@ class Portal:
         self.post_status = 200
         # Whether the stations stop being listed once a request was made.
         self.reads_fail_after_request = False
+        # Change requests received, whatever they were answered.
+        self.post_attempts = 0
+        # Whether every answer takes a turn of the loop, as a real one does.
+        self.slow = False
+        # Whether the password stopped being taken, and the token with it.
+        self.locked_out = False
 
     def register(self, mocker: AiohttpClientMocker) -> None:
         """Register every call the integration makes."""
 
         async def authn(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
             self.sign_ins += 1
+            if self.locked_out:
+                return AiohttpClientMockResponse(
+                    method, url, status=401, json={"errorSummary": "no"}
+                )
             return AiohttpClientMockResponse(
                 method, url, json={"status": "SUCCESS", "sessionToken": "one-shot"}
             )
@@ -144,6 +155,10 @@ class Portal:
         ) -> AiohttpClientMockResponse:
             if self.reads_fail_after_request and self.posted:
                 return AiohttpClientMockResponse(method, url, status=500)
+            if self.locked_out:
+                return AiohttpClientMockResponse(method, url, status=401)
+            if self.slow:
+                await asyncio.sleep(0)
             station = {
                 "id": STATION,
                 "name": "Home",
@@ -178,6 +193,9 @@ class Portal:
             )
 
         async def post(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+            self.post_attempts += 1
+            if self.slow:
+                await asyncio.sleep(0)
             if self.post_status != 200:
                 return AiohttpClientMockResponse(
                     method, url, status=self.post_status, text="<html>down</html>"
@@ -304,6 +322,7 @@ def test_the_month_of_a_card_label(label: str, month: tuple[int, int] | None) ->
         ("0.51", {}, Decimal("0.51")),
         ("0.434382", {"snapshot_publication": "Août 2026"}, Decimal("0.44")),
         ("0.515982", {"snapshot_publication": "july 2026"}, None),
+        ("0.515982", {"snapshot_publication": "august 2025"}, None),
         # Labels naming no month that can be read are no reason to wait.
         ("0.515982", {"snapshot_publication": "Q3 2026"}, Decimal("0.52")),
         ("0.515982", {"snapshot_publication": ""}, Decimal("0.52")),
@@ -723,6 +742,97 @@ async def test_nothing_is_wrong_when_a_fixed_tariff_is_at_the_price(
     assert state_of(hass, LAST_REQUEST).attributes["last_error"] is None
 
 
+async def test_two_presses_at_once_send_one_request(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Each reading no change on its way, both would ask for one."""
+    portal.slow = True
+    set_price(hass)
+    entry = emobility_entry(**{CONF_AUTO_REIMBURSE: False})
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+
+    await asyncio.gather(
+        coordinator.async_request_now(),
+        coordinator.async_request_now(),
+        coordinator.async_refresh(),
+    )
+
+    assert portal.posted == [request(0.52)]
+
+
+async def test_a_request_the_portal_fails_is_tried_again_an_hour_later(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """Not with every write of the price sensor, and it goes once the portal is back."""
+    portal.post_status = 503
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+    assert portal.post_attempts == 1
+    assert "HTTP 503" in state_of(hass, LAST_REQUEST).attributes["last_error"]
+    assert state_of(hass, REIMBURSEMENT).state == "0.44"
+
+    def write(age: int) -> None:
+        hass.states.async_set(
+            PRICE,
+            "0.515982",
+            {
+                "unit_of_measurement": "EUR/kWh",
+                "snapshot_publication": "august 2026",
+                "age": age,
+            },
+        )
+
+    freezer.tick(timedelta(minutes=30))
+    write(1)
+    await hass.async_block_till_done()
+    assert portal.post_attempts == 1
+
+    portal.post_status = 200
+    freezer.tick(timedelta(minutes=31))
+    write(2)
+    await hass.async_block_till_done()
+    assert portal.posted == [request(0.52)]
+    assert state_of(hass, LAST_REQUEST).attributes["last_error"] is None
+
+
+async def test_a_password_refused_while_running_is_tried_once(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """It asks for a new one, and no press adds a failure to the account."""
+    portal.amount = 0.52
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+    signed_in = portal.sign_ins
+
+    portal.locked_out = True
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert portal.sign_ins == signed_in + 1
+    (flow,) = hass.config_entries.flow.async_progress()
+    assert flow["context"]["source"] == "reauth"
+
+    for _ in range(3):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "button", "press", {"entity_id": BUTTON}, blocking=True
+            )
+    assert portal.sign_ins == signed_in + 1
+
+
+async def test_the_request_is_dated_in_winter_time_too(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """1 December in Brussels starts at 23:00 UTC the day before."""
+    freezer.move_to("2026-11-30T23:01:00+00:00")
+    set_price(hass, "0.515982", "december 2026")
+    await setup(hass, emobility_entry())
+
+    assert [body["run_date"] for body in portal.posted] == ["2026-11-30T23:00:00.000Z"]
+
+
 async def test_a_refused_password_asks_for_a_new_one(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
@@ -880,6 +990,21 @@ async def test_a_token_refused_signs_in_again_once(
 
     assert [station.identifier for station in stations] == [STATION]
     assert portal.sign_ins == 2
+
+
+async def test_a_token_refused_twice_is_an_error_not_a_loop(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, session: ClientSession
+) -> None:
+    """Signed in again once, and refused again: said, with no third try."""
+    portal = Portal()
+    aioclient_mock.post(f"{API_BASE}/products/get-products/", status=401)
+    portal.register(aioclient_mock)
+    client = EmobilityClient(session, EMAIL, PASSWORD)
+
+    with pytest.raises(EnecoAuthError, match="refused the access token"):
+        await client.async_get_stations()
+    assert portal.sign_ins == 2
+    assert not client.refused
 
 
 async def test_a_charge_station_is_set_up(hass: HomeAssistant, portal: Portal) -> None:
