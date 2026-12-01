@@ -298,6 +298,21 @@
     "submission_failed": {
       "title": "Zählerstände erreichen Eneco nicht",
       "description": "Der Eneco-Zähler, dessen EAN auf {ean_end} endet, konnte die Zählerstände {count} Mal hintereinander nicht übermitteln. Letzter Grund: {error}\n\nÖffnen Sie die Integration und prüfen Sie den Status-Sensor, die als Quelle gewählten Sensoren und ob Eneco Ihre Anmeldung noch akzeptiert."
+    },
+    "reimbursement_outdated": {
+      "title": "Die Erstattung der Ladestation hinkt dem Preis hinterher",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Erstattung aktualisieren",
+            "description": "Der verfolgte Preis verlangt jetzt {amount} €/kWh, und das eMobility Portal erstattet {current} €/kWh. Bestätigen Sie, um ab heute {amount} €/kWh zu beantragen, wie es die Schaltfläche Erstattung beantragen tut. Die monatliche Aktualisierung ist in den Optionen dieser Ladestation ausgeschaltet, deshalb geschah dies nicht von selbst."
+          }
+        },
+        "abort": {
+          "entry_not_loaded": "Der Eintrag der Ladestation ist nicht geladen.",
+          "request_failed": "Die Erstattung konnte nicht geändert werden: {error}"
+        }
+      }
     }
   }
 }

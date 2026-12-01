@@ -298,6 +298,21 @@
     "submission_failed": {
       "title": "Les relevés n'arrivent pas chez Eneco",
       "description": "Le compteur Eneco dont l'EAN se termine par {ean_end} n'a pas réussi à transmettre ses relevés {count} fois de suite. Dernière raison : {error}\n\nOuvrez l'intégration et vérifiez le capteur d'état, les capteurs choisis comme sources, et si Eneco accepte toujours votre connexion."
+    },
+    "reimbursement_outdated": {
+      "title": "Le remboursement de la borne de recharge est en retard sur le prix",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Mettre à jour le remboursement",
+            "description": "Le prix suivi demande maintenant {amount} €/kWh, et le portail eMobility rembourse {current} €/kWh. Validez pour demander {amount} €/kWh à partir d'aujourd'hui, comme le fait le bouton Demander le remboursement. La mise à jour mensuelle est désactivée dans les options de cette borne de recharge, c'est pourquoi cela ne s'est pas fait tout seul."
+          }
+        },
+        "abort": {
+          "entry_not_loaded": "L'entrée de la borne de recharge n'est pas chargée.",
+          "request_failed": "Le remboursement n'a pas pu être modifié : {error}"
+        }
+      }
     }
   }
 }

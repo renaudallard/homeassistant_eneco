@@ -298,6 +298,21 @@
     "submission_failed": {
       "title": "Meter readings are not reaching Eneco",
       "description": "The Eneco meter whose EAN ends in {ean_end} has failed to submit its readings {count} times in a row. The last reason was: {error}\n\nOpen the integration and check the status sensor, the sensors you chose as sources, and whether Eneco still accepts your sign in."
+    },
+    "reimbursement_outdated": {
+      "title": "The charge station reimbursement is behind the price",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Update the reimbursement",
+            "description": "The price followed now asks for {amount} €/kWh, and the eMobility portal reimburses {current} €/kWh. Submit to ask for {amount} €/kWh from today, as the Request reimbursement button does. The monthly update is switched off in the options of this charge station, which is why it was not done by itself."
+          }
+        },
+        "abort": {
+          "entry_not_loaded": "The entry of the charge station is not loaded.",
+          "request_failed": "The reimbursement could not be changed: {error}"
+        }
+      }
     }
   }
 }

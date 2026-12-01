@@ -50,7 +50,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
@@ -219,6 +219,34 @@ class ReimbursementData:
     error: str | None = None
 
 
+def held(data: ReimbursementData, amount: Decimal) -> bool:
+    """Return whether the portal has an amount already.
+
+    Held is the current amount, the one waiting, or the newest in the
+    history, which is where a change asked for today shows until the
+    portal has processed it.
+    """
+    return amount in {
+        data.station.amount,
+        data.schedule.amount if data.schedule is not None else None,
+        data.last_change.amount if data.last_change is not None else None,
+    }
+
+
+def issue_prefix(entry_id: str) -> str:
+    """Return how the ids of an entry's reimbursement cards start."""
+    return f"reimbursement_outdated_{entry_id}_"
+
+
+def issue_id(entry_id: str, now: datetime) -> str:
+    """Return the id of the card saying the reimbursement is behind the price.
+
+    One per month: a card the user ignored stays ignored when raised again
+    under the same id, and next month's has to show.
+    """
+    return f"{issue_prefix(entry_id)}{now:%Y-%m}"
+
+
 class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
     """Read the reimbursement of a charge station and change it once a month."""
 
@@ -361,10 +389,8 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
     ) -> bool:
         """Ask for the proposed reimbursement from today, unless already held.
 
-        Held is the current amount, the one waiting, or the newest in the
-        history, which is where a change asked for today shows until the
-        portal has processed it. Returns whether a request was sent, and
-        raises EnecoError saying why when none may be.
+        Returns whether a request was sent, and raises EnecoError saying why
+        when none may be.
         """
         proposal = propose(self.hass, self.price_entity, now)
         amount = proposal.amount
@@ -385,12 +411,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         if problem is not None:
             self._fail(now, problem)
             raise EnecoError(problem)
-        held = {
-            station.amount,
-            data.schedule.amount if data.schedule is not None else None,
-            data.last_change.amount if data.last_change is not None else None,
-        }
-        if amount in held:
+        if held(data, amount):
             await self._async_handled(now, None)
             return False
         try:
@@ -411,6 +432,53 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         )
         await self._async_handled(now, amount)
         return True
+
+    @callback
+    def async_review_issue(self) -> None:
+        """Raise a card while the price asks for what the portal does not have.
+
+        Only with the monthly update off: on, it asks by itself. The card
+        goes as soon as the portal has the amount, whoever set it there, and
+        last month's goes with the month. While the price or the portal
+        cannot be read, the card stays as it is: deleted, one the user
+        ignored would come back fresh within the month.
+        """
+        now = dt_util.now()
+        entry_id = self.config_entry.entry_id
+        current = issue_id(entry_id, now)
+        for domain, other in list(ir.async_get(self.hass).issues):
+            if domain == DOMAIN and other.startswith(issue_prefix(entry_id)):
+                if other != current:
+                    ir.async_delete_issue(self.hass, DOMAIN, other)
+        amount = propose(self.hass, self.price_entity, now).amount
+        data = self.data
+        if self.automatic or (
+            data is not None
+            and (
+                not data.station.can_update
+                or data.station.dynamic
+                or (amount is not None and held(data, amount))
+            )
+        ):
+            ir.async_delete_issue(self.hass, DOMAIN, current)
+            return
+        if amount is None or data is None or data.station.amount is None:
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            current,
+            is_fixable=True,
+            # Raised again from the first read after a restart.
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="reimbursement_outdated",
+            translation_placeholders={
+                "amount": str(amount),
+                "current": str(data.station.amount),
+            },
+            data={"entry_id": self.config_entry.entry_id},
+        )
 
     def _fail(self, now: datetime, error: str) -> None:
         """Keep why a request could not be made, and hold the next try."""
@@ -455,6 +523,11 @@ async def async_setup_emobility(
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_track_price()
+    # Every read, and every change of the price, looks at the card again.
+    entry.async_on_unload(
+        coordinator.async_add_listener(coordinator.async_review_issue)
+    )
+    coordinator.async_review_issue()
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
@@ -470,7 +543,10 @@ async def async_unload_emobility(hass: HomeAssistant, entry: ConfigEntry) -> boo
 
 
 async def async_remove_emobility(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop what was stored about the requests made."""
+    """Drop what was stored about the requests made, and the cards."""
+    for domain, other in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and other.startswith(issue_prefix(entry.entry_id)):
+            ir.async_delete_issue(hass, DOMAIN, other)
     await Store[dict[str, Any]](
         hass, STORAGE_VERSION, storage_key(entry.entry_id)
     ).async_remove()

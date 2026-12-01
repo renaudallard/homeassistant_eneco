@@ -549,7 +549,15 @@ The charge station gets a device with:
 The portal is read every six hours. With *Update the reimbursement every
 month* switched off in the options, nothing is sent until the button is
 pressed. A press that cannot ask, because the price is not the month's yet or
-the portal refuses it, fails the service call with the reason. The options
+the portal refuses it, fails the service call with the reason.
+
+Switched off, a repair card under *Settings > System > Repairs* says so when
+the month's price asks for an amount the portal does not have, with the
+amount asked for and the one reimbursed now. Its *Submit* asks for it, as the
+button does. The card goes once the portal has the amount, whether set from
+here or on the portal itself, and when the monthly update is switched back
+on. Each month has its own card: one you ignore stays out of sight for that
+month and comes back the next if the reimbursement is still behind. The options
 also change the price sensor followed, and *Reconfigure* the credentials, as
 long as the new login still has the charge station.
 

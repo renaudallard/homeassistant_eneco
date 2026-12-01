@@ -298,6 +298,21 @@
     "submission_failed": {
       "title": "Meterstanden bereiken Eneco niet",
       "description": "De Eneco-meter met een EAN die eindigt op {ean_end} heeft de meterstanden {count} keer op rij niet kunnen doorgeven. Laatste reden: {error}\n\nOpen de integratie en controleer de statussensor, de gekozen bronsensoren, en of Eneco je aanmelding nog aanvaardt."
+    },
+    "reimbursement_outdated": {
+      "title": "De terugbetaling van de laadpaal loopt achter op de prijs",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Terugbetaling bijwerken",
+            "description": "De gevolgde prijs vraagt nu {amount} €/kWh, en het eMobility-portaal betaalt {current} €/kWh terug. Bevestig om vanaf vandaag {amount} €/kWh aan te vragen, zoals de knop Terugbetaling aanvragen doet. De maandelijkse bijwerking staat uit in de opties van deze laadpaal, daarom gebeurde dit niet vanzelf."
+          }
+        },
+        "abort": {
+          "entry_not_loaded": "Het item van de laadpaal is niet geladen.",
+          "request_failed": "De terugbetaling kon niet worden gewijzigd: {error}"
+        }
+      }
     }
   }
 }

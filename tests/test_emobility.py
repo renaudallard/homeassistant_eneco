@@ -58,12 +58,13 @@ from custom_components.eneco_be.emobility_api import (
 )
 from custom_components.eneco_be.migrate import VERSION
 from custom_components.eneco_be.reimbursement import label_month, propose
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -726,20 +727,28 @@ async def test_diagnostics_hide_the_login_and_the_station(
     assert report["handled"]["month"] == "2026-08"
 
 
-async def test_removing_the_entry_drops_its_store(
+async def test_removing_the_entry_drops_its_store_and_cards(
     hass: HomeAssistant, portal: Portal, hass_storage: dict[str, Any]
 ) -> None:
-    """What was asked for goes with the entry."""
+    """What was asked for goes with the entry, and so does its card."""
     set_price(hass)
     entry = emobility_entry()
     await setup(hass, entry)
     key = f"{DOMAIN}.reimbursement.{entry.entry_id}"
     assert key in hass_storage
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AUTO_REIMBURSE: False}
+    )
+    portal.posted.clear()
+    set_price(hass, "0.529")
+    await hass.async_block_till_done()
+    assert card(hass) is not None
 
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
     assert key not in hass_storage
+    assert not any(domain == DOMAIN for domain, _ in ir.async_get(hass).issues)
 
 
 def price_entry(hass: HomeAssistant, *, bands: bool) -> None:
@@ -794,3 +803,104 @@ async def test_a_missing_night_price_is_waited_for(
     hass.states.async_set("sensor.eneco_price_offpeak", "0.441")
     await hass.async_block_till_done()
     assert portal.posted == [request(0.50)]
+
+
+def card(hass: HomeAssistant, month: str = "2026-08") -> ir.IssueEntry | None:
+    """Return the reimbursement card of the entry for a month, if raised."""
+    (entry,) = [e for e in hass.config_entries.async_entries(DOMAIN) if e.unique_id]
+    return ir.async_get(hass).async_get_issue(
+        DOMAIN, f"reimbursement_outdated_{entry.entry_id}_{month}"
+    )
+
+
+async def test_switched_off_a_card_says_the_price_moved(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The card's fix asks for the price, and the card goes with it."""
+    set_price(hass)
+    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: False}))
+    issue = card(hass)
+    assert issue is not None
+    assert issue.active
+    assert issue.is_fixable
+    assert issue.translation_placeholders == {"amount": "0.52", "current": "0.44"}
+    assert portal.posted == []
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    result = await manager.async_init(DOMAIN, data={"issue_id": issue.issue_id})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm"
+    result = await manager.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert portal.posted == [request(0.52)]
+    assert card(hass) is None
+
+
+async def test_a_card_whose_request_fails_stays(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The reason is told and the reimbursement is still behind."""
+    portal.maximum = 0.50
+    set_price(hass)
+    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: False}))
+    issue = card(hass)
+    assert issue is not None
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    result = await manager.async_init(DOMAIN, data={"issue_id": issue.issue_id})
+    result = await manager.async_configure(result["flow_id"], {})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "request_failed"
+    assert card(hass) is not None
+
+
+@pytest.mark.parametrize("case", ["automatic", "automatic refused", "held"])
+async def test_no_card_when_nothing_is_to_do(
+    hass: HomeAssistant, portal: Portal, case: str
+) -> None:
+    """On, it asks by itself, the reason of a refusal on its sensor; off, held."""
+    if case == "held":
+        portal.amount = 0.52
+    if case == "automatic refused":
+        portal.maximum = 0.50
+    set_price(hass)
+    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: case != "held"}))
+    assert card(hass) is None
+
+
+async def test_an_ignored_card_comes_back_next_month(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """Ignored, it stays so for the month, through a gap in the price."""
+    set_price(hass)
+    entry = emobility_entry(**{CONF_AUTO_REIMBURSE: False})
+    await setup(hass, entry)
+    issue = card(hass)
+    assert issue is not None
+    ir.async_get(hass).async_ignore(DOMAIN, issue.issue_id, True)
+
+    hass.states.async_set(PRICE, "unavailable")
+    await hass.async_block_till_done()
+    set_price(hass, "0.529")
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    issue = card(hass)
+    assert issue is not None
+    assert issue.dismissed_version is not None
+    assert issue.translation_placeholders == {"amount": "0.53", "current": "0.44"}
+
+    freezer.move_to("2026-09-01T05:00:00+00:00")
+    set_price(hass, "0.529", "september 2026")
+    await hass.async_block_till_done()
+
+    assert card(hass, "2026-08") is None
+    issue = card(hass, "2026-09")
+    assert issue is not None
+    assert issue.dismissed_version is None
