@@ -64,7 +64,10 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+)
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -384,20 +387,29 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         return self._failed_at is None or now - self._failed_at >= RETRY_AFTER
 
     @callback
+    def async_look(self, *_: Any) -> None:
+        """Read the portal when the price asks for an amount not looked at yet."""
+        now = dt_util.now()
+        amount = propose(self.hass, self.price_entity, now).amount
+        if self._due(now) and amount is not None and amount != self._looked:
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_request_refresh(), f"{DOMAIN} reimbursement"
+            )
+
+    @callback
     def async_track_price(self) -> None:
-        """Look again whenever a price followed asks for another amount."""
+        """Look again whenever a price followed asks for another amount.
+
+        And at 06:00, when a sensor naming no month is first taken on the
+        1st: its price need not move then, and the next read can be hours off.
+        """
 
         @callback
         def _changed(_event: Event[EventStateChangedData]) -> None:
             if self.data is not None:
                 # The proposed reimbursement sensor shows the price as it is.
                 self.async_update_listeners()
-            now = dt_util.now()
-            amount = propose(self.hass, self.price_entity, now).amount
-            if self._due(now) and amount is not None and amount != self._looked:
-                self.config_entry.async_create_background_task(
-                    self.hass, self.async_request_refresh(), f"{DOMAIN} reimbursement"
-                )
+            self.async_look()
 
         watched = [
             self.price_entity,
@@ -405,6 +417,15 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         ]
         self.config_entry.async_on_unload(
             async_track_state_change_event(self.hass, watched, _changed)
+        )
+        self.config_entry.async_on_unload(
+            async_track_time_change(
+                self.hass,
+                self.async_look,
+                hour=RUN_FROM.hour,
+                minute=RUN_FROM.minute,
+                second=1,
+            )
         )
 
     @override
@@ -644,8 +665,10 @@ async def async_setup_emobility(
 
     @callback
     def _started(_hass: HomeAssistant) -> None:
-        # Only now can a sensor with no state be told from one still loading.
+        # Only now can a sensor with no state be told from one still loading,
+        # and a price that came in while the entry was set up is seen.
         coordinator.async_review_issue()
+        coordinator.async_look()
 
     entry.async_on_unload(async_at_started(hass, _started))
     entry.async_on_unload(entry.add_update_listener(_async_reload))

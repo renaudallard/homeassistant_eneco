@@ -557,8 +557,10 @@ async def test_not_before_six_on_the_first(
     await setup(hass, entry)
     assert portal.posted == []
 
-    freezer.move_to("2026-09-01T04:30:00+00:00")
-    await entry.runtime_data.async_refresh()
+    # At 06:00 it is taken, with no price moving and no read due.
+    freezer.move_to("2026-09-01T04:00:01+00:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
     assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
     assert portal.posted[0]["run_date"] == "2026-08-31T22:00:00.000Z"
 
