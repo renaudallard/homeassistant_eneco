@@ -469,5 +469,10 @@ that charge was listed as ended at 22:03:58Z and the car had been unplugged the 
 before, the card not scanned at the end. Both `get-products` and
 `/chargestation/evse/{evseUid}` gave the same, and the page shows the field as it is. The
 integration takes a busy status for over once a charge at the charge point ended after
-`last_updated`. The station object has a `status` of its own that read `AVAILABLE` then;
-whether it follows the charge point or only says the product is active is *unverified*.
+`last_updated`. Two swipes of the card the next day, starting a charge and cutting it,
+brought the status to `Available` (written in mixed case that time) with a new
+`last_updated`, and cleared `idle_since`; no charge was listed for them.
+
+The station object has a `status` of its own. It read `AVAILABLE` while the charge point
+read `CHARGING` and still did once it was back to `Available`, so it does not follow the
+car: most likely it says the station is in service (*unverified*, never seen otherwise).
