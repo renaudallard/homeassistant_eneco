@@ -103,11 +103,13 @@
         "description": "Choisissez le prix que suit le remboursement.",
         "data": {
           "price_entity": "Capteur de prix",
-          "auto_reimburse": "Maintenir le remboursement au prix"
+          "auto_reimburse": "Maintenir le remboursement au prix",
+          "read_charging": "Lire les cartes de recharge et l'état de la borne"
         },
         "data_description": {
           "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
-          "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
+          "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande.",
+          "read_charging": "Toutes les 10 minutes, lire ce que fait la borne de recharge et la dernière recharge de chaque carte de recharge de cette connexion, avec son énergie, son coût et le nom et la ville du lieu. Chaque carte obtient son propre appareil."
         }
       },
       "emobility_reconfigure": {
@@ -230,11 +232,13 @@
         "description": "Choisissez le prix que suit le remboursement.",
         "data": {
           "price_entity": "Capteur de prix",
-          "auto_reimburse": "Maintenir le remboursement au prix"
+          "auto_reimburse": "Maintenir le remboursement au prix",
+          "read_charging": "Lire les cartes de recharge et l'état de la borne"
         },
         "data_description": {
           "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
-          "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
+          "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande.",
+          "read_charging": "Toutes les 10 minutes, lire ce que fait la borne de recharge et la dernière recharge de chaque carte de recharge de cette connexion, avec son énergie, son coût et le nom et la ville du lieu. Chaque carte obtient son propre appareil."
         }
       }
     },
@@ -302,6 +306,41 @@
       },
       "last_request": {
         "name": "Dernière demande de remboursement"
+      },
+      "station_status": {
+        "name": "État",
+        "state": {
+          "available": "Disponible",
+          "blocked": "Bloquée",
+          "charging": "Utilisée",
+          "inoperative": "Inopérante",
+          "outoforder": "Hors service",
+          "planned": "Planifiée",
+          "removed": "Retirée",
+          "reserved": "Réservée"
+        }
+      },
+      "station_status_numbered": {
+        "name": "État {number}",
+        "state": {
+          "available": "Disponible",
+          "blocked": "Bloquée",
+          "charging": "Utilisée",
+          "inoperative": "Inopérante",
+          "outoforder": "Hors service",
+          "planned": "Planifiée",
+          "removed": "Retirée",
+          "reserved": "Réservée"
+        }
+      },
+      "last_charge": {
+        "name": "Dernière recharge"
+      },
+      "last_charge_energy": {
+        "name": "Énergie de la dernière recharge"
+      },
+      "last_charge_cost": {
+        "name": "Coût de la dernière recharge"
       }
     },
     "time": {

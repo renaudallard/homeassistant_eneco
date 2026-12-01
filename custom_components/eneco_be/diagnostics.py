@@ -34,7 +34,7 @@ from homeassistant.core import HomeAssistant
 from . import EnecoConfigEntry
 from .const import CONF_STATION
 from .coordinator import EnecoState
-from .reimbursement import EmobilityConfigEntry, is_emobility
+from .reimbursement import EmobilityConfigEntry, ReimbursementCoordinator, is_emobility
 
 TO_REDACT = {
     CONF_EMAIL,
@@ -168,4 +168,23 @@ def _emobility(entry: EmobilityConfigEntry) -> dict[str, Any]:
             else None
         ),
         "error": data.error if data is not None else None,
+        "charging": _charging(coordinator),
+    }
+
+
+def _charging(coordinator: ReimbursementCoordinator | None) -> dict[str, Any] | None:
+    """Return what the station does and how many cards have a last charge.
+
+    No card number and no place: which charger a car stood at is nobody's
+    business but the owner's.
+    """
+    charging = coordinator.charging if coordinator is not None else None
+    if charging is None or charging.data is None:
+        return None
+    sessions = charging.data.sessions
+    return {
+        "statuses": [evse.status for evse in charging.data.evses],
+        "cards": len(sessions),
+        "cards_with_a_charge": sum(1 for last in sessions.values() if last),
+        "read": charging.last_update_success,
     }

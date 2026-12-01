@@ -1,0 +1,370 @@
+# Copyright (c) 2026 Renaud Allard <renaud@allard.it>
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""Tests for the status of a charge station and the last charge of its cards."""
+
+from datetime import timedelta
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.eneco_be.const import CONF_READ_CHARGING, DOMAIN
+from custom_components.eneco_be.diagnostics import async_get_config_entry_diagnostics
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+from .conftest import emobility_entry
+from .emobility_portal import EVSE, Portal, set_price, setup
+from .test_init import state_of
+
+pytestmark = pytest.mark.usefixtures("brussels")
+
+CARD = "BE-ENE-C12345678-9"
+SPARE = "BE-ENE-C87654321-0"
+STATUS = "sensor.eneco_charge_station_status"
+LAST = "sensor.eneco_charge_card_6789_last_charge"
+ENERGY = "sensor.eneco_charge_card_6789_last_charge_energy"
+COST = "sensor.eneco_charge_card_6789_last_charge_cost"
+SPARE_LAST = "sensor.eneco_charge_card_3210_last_charge"
+
+
+def charge(
+    started: str,
+    stopped: str,
+    energy: float,
+    cost: float,
+    *,
+    evse: str = EVSE,
+    place: str = "Home",
+    city: str = "Braine",
+) -> dict[str, Any]:
+    """Return a charge the way the portal lists it for a card."""
+    return {
+        "id": "698F00000000000000000000000000AA",
+        "evse_id": evse.replace("-", "*"),
+        "evse_uid": evse,
+        "total_energy": energy,
+        "start_date_time": started,
+        "stop_date_time": stopped,
+        "customer_total": cost,
+        "connector_power_type": "ac_3phase",
+        "cost_per_kwh": cost / energy,
+        "location": {
+            "name": place,
+            "postcal_code": "1420",
+            "address": "Rue Secrète 1",
+            "city": city,
+            "country": "BE",
+            "coordinates": {"latitude": "50.123456", "longitude": "4.345678"},
+        },
+    }
+
+
+HOME = charge("2026-08-20T15:48:56Z", "2026-08-20T20:03:58Z", 24.269, 10.68)
+AWAY = charge(
+    "2026-08-12T09:10:00Z",
+    "2026-08-12T09:55:00Z",
+    18.5,
+    11.1,
+    evse="BE-XYZ-E9999999-1",
+    place="Fastcharge Namur",
+    city="Namur",
+)
+
+
+def reading(**options: Any) -> MockConfigEntry:
+    """Return an e-mobility entry that reads the station and the cards."""
+    return emobility_entry(**{CONF_READ_CHARGING: True, **options})
+
+
+async def tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Let ten minutes pass, and the read due then run."""
+    freezer.tick(timedelta(minutes=10))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_the_station_status_and_the_last_charge_of_a_card(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The newest charge, with its energy, its cost and its place by name."""
+    portal.cards = {CARD: [AWAY, HOME], SPARE: []}
+    set_price(hass)
+    await setup(hass, reading())
+
+    status = state_of(hass, STATUS)
+    assert status.state == "charging"
+    assert status.attributes["last_updated"] == "2026-08-21T15:49:05Z"
+    assert status.attributes["idle_since"] == "2026-08-21T18:34:45Z"
+
+    last = state_of(hass, LAST)
+    assert last.state == "2026-08-20T15:48:56+00:00"
+    assert last.attributes["ended"] == "2026-08-20T20:03:58Z"
+    assert last.attributes["place"] == "Home"
+    assert last.attributes["city"] == "Braine"
+    assert last.attributes["at_home"] is True
+    assert last.attributes["price_per_kwh"] == pytest.approx(0.44, abs=0.001)
+    assert state_of(hass, ENERGY).state == "24.269"
+    assert state_of(hass, COST).state == "10.68"
+
+    # A card with no charge has its sensors, holding nothing yet.
+    assert state_of(hass, SPARE_LAST).state == "unknown"
+
+    # Where the car stood is kept by name and city, no closer.
+    everything = str([state.as_dict() for state in hass.states.async_all()])
+    assert "Rue Secrète" not in everything
+    assert "50.123456" not in everything
+    assert "1420" not in everything
+
+
+async def test_a_charge_away_from_home_says_so(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """At a charge point that is not the station's own."""
+    portal.cards = {CARD: [AWAY]}
+    set_price(hass)
+    await setup(hass, reading())
+
+    last = state_of(hass, LAST)
+    assert last.attributes["place"] == "Fastcharge Namur"
+    assert last.attributes["city"] == "Namur"
+    assert last.attributes["at_home"] is False
+
+
+@pytest.mark.parametrize("status", ["UNKNOWN", "SOMETHING_NEW", ""])
+async def test_a_status_with_no_word_here_is_unknown(
+    hass: HomeAssistant, portal: Portal, status: str
+) -> None:
+    """Not a state Home Assistant would refuse for the sensor."""
+    portal.evses[0]["status"] = status
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert state_of(hass, STATUS).state == "unknown"
+
+
+async def test_both_are_read_again_every_ten_minutes(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The car is unplugged, and a charge made since shows."""
+    portal.cards = {CARD: [AWAY]}
+    set_price(hass)
+    await setup(hass, reading())
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "18.5"
+
+    portal.evses[0]["status"] = "AVAILABLE"
+    portal.cards[CARD].append(HOME)
+    await tick(hass, freezer)
+
+    assert state_of(hass, STATUS).state == "available"
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
+async def test_how_far_back_the_charges_are_asked_for(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """As far as allowed once, then a month for a card with none, or since its last charge."""
+    portal.cards = {CARD: [HOME], SPARE: []}
+    set_price(hass)
+    await setup(hass, reading())
+    await tick(hass, freezer)
+
+    asked = {
+        card: [s["startDate"] for s in portal.searches if s["evcoId"] == card]
+        for card in (CARD, SPARE)
+    }
+    # 21 August 2026, 21:00 in Brussels; the charge began the 20th at 17:48.
+    # The first look ends the 22nd at 21:00 and reaches 360 days back.
+    assert asked[CARD] == ["2025-08-27T21:00:00", "2026-08-19T17:48:56"]
+    assert asked[SPARE] == ["2025-08-27T21:00:00", "2026-07-21T21:10:00"]
+    assert {s["endDate"] for s in portal.searches} == {
+        "2026-08-22T21:00:00",
+        "2026-08-22T21:10:00",
+    }
+    assert all(s["useNewCalc"] is True for s in portal.searches)
+
+
+async def test_a_last_charge_over_a_year_ago_stays_and_breaks_nothing(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The portal refuses a search over more than a year: none is that long."""
+    old = charge("2025-09-01T08:00:00Z", "2025-09-01T09:00:00Z", 12.0, 5.28)
+    portal.cards = {CARD: [old]}
+    set_price(hass)
+    await setup(hass, reading())
+    assert state_of(hass, ENERGY).state == "12.0"
+
+    freezer.move_to("2026-11-01T12:00:00+00:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "12.0"
+    assert portal.searches[-1]["startDate"] == "2025-11-07T13:00:00"
+
+
+async def test_a_read_that_fails_makes_them_unavailable_until_the_next(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """A status that may be an hour old is not shown as the station's."""
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    await setup(hass, reading())
+
+    portal.down = True
+    await tick(hass, freezer)
+    assert state_of(hass, STATUS).state == "unavailable"
+    assert state_of(hass, LAST).state == "unavailable"
+
+    portal.down = False
+    await tick(hass, freezer)
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
+async def test_two_charge_points_are_numbered(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """One sensor each, told apart by a number."""
+    portal.evses.append({"uid": "BE-ENE-E0000001-2", "status": "AVAILABLE"})
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert state_of(hass, "sensor.eneco_charge_station_status_1").state == "charging"
+    assert state_of(hass, "sensor.eneco_charge_station_status_2").state == "available"
+
+
+async def test_switched_off_nothing_is_read_and_the_sensors_go(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The status, the cards' sensors and the cards' devices."""
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+    devices = dr.async_get(hass)
+    assert devices.async_get_device({(DOMAIN, f"card_{CARD}")}) is not None
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_READ_CHARGING: False}
+    )
+    await hass.async_block_till_done()
+    searched = len(portal.searches)
+    await tick(hass, freezer)
+
+    assert len(portal.searches) == searched
+    registry = er.async_get(hass)
+    assert registry.async_get(STATUS) is None
+    assert registry.async_get(LAST) is None
+    assert devices.async_get_device({(DOMAIN, f"card_{CARD}")}) is None
+    # The reimbursement is still followed.
+    assert state_of(hass, "sensor.eneco_charge_station_reimbursement").state == "0.44"
+
+
+async def test_a_card_that_is_gone_takes_its_sensors_along(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """At the next setup, the card the login no longer lists is cleared."""
+    portal.cards = {CARD: [HOME], SPARE: []}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+    registry = er.async_get(hass)
+    assert registry.async_get(SPARE_LAST) is not None
+
+    del portal.cards[SPARE]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get(SPARE_LAST) is None
+    assert dr.async_get(hass).async_get_device({(DOMAIN, f"card_{SPARE}")}) is None
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
+async def test_a_card_another_entry_reads_is_left_to_it(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Two stations of one login list the same cards: one set of sensors."""
+    other = MockConfigEntry(domain=DOMAIN, version=2, data={"kind": "emobility"})
+    other.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{CARD}_last_charge",
+        config_entry=other,
+        suggested_object_id="another_last_charge",
+    )
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert hass.states.get(LAST) is None
+    assert hass.states.get(ENERGY) is None
+    assert state_of(hass, STATUS).state == "charging"
+
+
+async def test_diagnostics_name_no_card_and_no_place(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """How many cards and what the station does, nothing of where."""
+    portal.cards = {CARD: [AWAY], SPARE: []}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+
+    report = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert report["charging"] == {
+        "statuses": ["CHARGING"],
+        "cards": 2,
+        "cards_with_a_charge": 1,
+        "read": True,
+    }
+    text = str(report)
+    assert CARD not in text
+    assert "Namur" not in text
+    assert EVSE not in text
+
+
+async def test_an_entry_from_before_the_option_reads_them(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Set up when there was no such option: on, as for a new entry."""
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    entry = emobility_entry()
+    options = {k: v for k, v in entry.options.items() if k != CONF_READ_CHARGING}
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "24.269"

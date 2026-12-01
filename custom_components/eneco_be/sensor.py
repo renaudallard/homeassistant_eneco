@@ -41,6 +41,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import EnecoConfigEntry
 from .bills import BillCoordinator
+from .charging_entity import async_prune_charging, charging_sensors
 from .const import (
     ATTR_LAST_ERROR,
     BILL_DISAGREES,
@@ -165,6 +166,9 @@ async def async_setup_entry(
     if is_emobility(entry):
         station = cast(EmobilityConfigEntry, entry).runtime_data
         async_add_entities(reimbursement_sensors(station))
+        async_prune_charging(hass, entry, station.charging)
+        if station.charging is not None:
+            async_add_entities(charging_sensors(hass, entry, station.charging))
         return
     bills = entry.runtime_data.bills
     for subentry_id, coordinator in entry.runtime_data.coordinators.items():

@@ -36,15 +36,22 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.eneco_be.const import (
     CONF_ACCOUNT,
     CONF_ADDRESS,
+    CONF_AUTO_REIMBURSE,
     CONF_EAN,
     CONF_ENERGY_TYPE,
+    CONF_KIND,
+    CONF_PRICE_ENTITY,
+    CONF_READ_CHARGING,
     CONF_REGISTERS,
     CONF_SOURCES,
+    CONF_STATION,
     CONF_SUBMIT_TIME,
     DOMAIN,
+    KIND_EMOBILITY,
     SUBENTRY_METER,
 )
 from custom_components.eneco_be.coordinator import EnecoCoordinator
+from custom_components.eneco_be.migrate import VERSION
 from homeassistant.config_entries import (
     SOURCE_USER,
     ConfigEntry,
@@ -54,6 +61,8 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+
+from .emobility_portal import PRICE, STATION, Portal
 
 ACCOUNT = "1234567890"
 ADDRESS = "a" * 64
@@ -316,3 +325,40 @@ def stored_meter(hass_storage: dict[str, Any], entry: ConfigEntry) -> Any:
 def config_entry() -> MockConfigEntry:
     """Return a configured login for the meter used in the tests."""
     return login_entry()
+
+
+def emobility_entry(**options: Any) -> MockConfigEntry:
+    """Return an e-mobility entry following the price sensor."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=VERSION,
+        unique_id=f"{KIND_EMOBILITY}_{STATION}",
+        title="eMobility s•••@e•••.com",
+        data={
+            CONF_EMAIL: EMAIL,
+            CONF_PASSWORD: PASSWORD,
+            CONF_KIND: KIND_EMOBILITY,
+            CONF_STATION: STATION,
+        },
+        options={
+            CONF_PRICE_ENTITY: PRICE,
+            CONF_AUTO_REIMBURSE: True,
+            # Read in the tests of it only: it reads the portal every ten minutes.
+            CONF_READ_CHARGING: False,
+            **options,
+        },
+    )
+
+
+@pytest.fixture
+def portal(aioclient_mock: AiohttpClientMocker) -> Portal:
+    """Return the mocked e-mobility portal."""
+    mocked = Portal()
+    mocked.register(aioclient_mock)
+    return mocked
+
+
+@pytest.fixture
+async def brussels(hass: HomeAssistant) -> None:
+    """Run in the zone the e-mobility portal's page computes its run dates in."""
+    await hass.config.async_set_time_zone("Europe/Brussels")

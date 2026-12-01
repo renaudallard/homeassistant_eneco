@@ -103,11 +103,13 @@
         "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
         "data": {
           "price_entity": "Preissensor",
-          "auto_reimburse": "Erstattung beim Preis halten"
+          "auto_reimburse": "Erstattung beim Preis halten",
+          "read_charging": "Ladekarten und Status der Ladestation lesen"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
-          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
+          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen.",
+          "read_charging": "Alle 10 Minuten lesen, was die Ladestation tut, und den letzten Ladevorgang jeder Ladekarte dieses Logins, mit Energie, Kosten sowie Name und Ort des Standorts. Jede Ladekarte erhält ein eigenes Gerät."
         }
       },
       "emobility_reconfigure": {
@@ -230,11 +232,13 @@
         "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
         "data": {
           "price_entity": "Preissensor",
-          "auto_reimburse": "Erstattung beim Preis halten"
+          "auto_reimburse": "Erstattung beim Preis halten",
+          "read_charging": "Ladekarten und Status der Ladestation lesen"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
-          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
+          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen.",
+          "read_charging": "Alle 10 Minuten lesen, was die Ladestation tut, und den letzten Ladevorgang jeder Ladekarte dieses Logins, mit Energie, Kosten sowie Name und Ort des Standorts. Jede Ladekarte erhält ein eigenes Gerät."
         }
       }
     },
@@ -302,6 +306,41 @@
       },
       "last_request": {
         "name": "Letzte Erstattungsanfrage"
+      },
+      "station_status": {
+        "name": "Status",
+        "state": {
+          "available": "Verfügbar",
+          "blocked": "Blockiert",
+          "charging": "In Benutzung",
+          "inoperative": "Außer Betrieb",
+          "outoforder": "Defekt",
+          "planned": "Geplant",
+          "removed": "Entfernt",
+          "reserved": "Reserviert"
+        }
+      },
+      "station_status_numbered": {
+        "name": "Status {number}",
+        "state": {
+          "available": "Verfügbar",
+          "blocked": "Blockiert",
+          "charging": "In Benutzung",
+          "inoperative": "Außer Betrieb",
+          "outoforder": "Defekt",
+          "planned": "Geplant",
+          "removed": "Entfernt",
+          "reserved": "Reserviert"
+        }
+      },
+      "last_charge": {
+        "name": "Letzter Ladevorgang"
+      },
+      "last_charge_energy": {
+        "name": "Energie des letzten Ladevorgangs"
+      },
+      "last_charge_cost": {
+        "name": "Kosten des letzten Ladevorgangs"
       }
     },
     "time": {

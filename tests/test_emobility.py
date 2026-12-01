@@ -49,6 +49,7 @@ from custom_components.eneco_be.const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
     CONF_PRICE_ENTITY,
+    CONF_READ_CHARGING,
     CONF_STATION,
     DOMAIN,
     KIND_EMOBILITY,
@@ -77,223 +78,22 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from .conftest import EMAIL, PASSWORD, legacy_entry
+from .conftest import EMAIL, PASSWORD, emobility_entry, legacy_entry
+from .emobility_portal import (
+    BUTTON,
+    LAST_REQUEST,
+    PRICE,
+    REIMBURSEMENT,
+    STATION,
+    TODAY_RUN_DATE,
+    Portal,
+    request,
+    set_price,
+    setup,
+)
 from .test_init import state_of
 
-STATION = "ENE0000001"
-PRICE = "sensor.eneco_current_price"
-BUTTON = "button.eneco_charge_station_request_reimbursement"
-REIMBURSEMENT = "sensor.eneco_charge_station_reimbursement"
-LAST_REQUEST = "sensor.eneco_charge_station_last_reimbursement_request"
-# Midnight of 21 August 2026 in Brussels, as the portal's page sends it.
-TODAY_RUN_DATE = "2026-08-20T22:00:00.000Z"
-
-
-class Portal:
-    """The e-mobility portal as the mocks answer for it."""
-
-    def __init__(self) -> None:
-        """Start with a station reimbursed at 0.44 and nothing waiting."""
-        self.amount = 0.44
-        self.minimum = 0.10
-        self.maximum = 0.99
-        self.can_update = True
-        self.dynamic = False
-        self.schedule: dict[str, Any] = {
-            "run_date": None,
-            "reimbursement_amount": None,
-            "set_dynamic": None,
-            "procurement_fee": None,
-        }
-        self.history: list[dict[str, Any]] = [
-            {
-                "modified_on": "2026-07-01T07:00:00.000Z",
-                "old_reimbursement_tariff": 0.42,
-                "new_reimbursement_tariff": 0.44,
-            }
-        ]
-        self.posted: list[dict[str, Any]] = []
-        self.patched: list[dict[str, Any]] = []
-        self.sign_ins = 0
-        # The status a change request is answered with, while not 200.
-        self.post_status = 200
-        # Whether the stations stop being listed once a request was made.
-        self.reads_fail_after_request = False
-        # Change requests received, whatever they were answered.
-        self.post_attempts = 0
-        # Whether every answer takes a turn of the loop, as a real one does.
-        self.slow = False
-        # Whether the password stopped being taken, and the token with it.
-        self.locked_out = False
-
-    def register(self, mocker: AiohttpClientMocker) -> None:
-        """Register every call the integration makes."""
-
-        async def authn(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
-            self.sign_ins += 1
-            if self.locked_out:
-                return AiohttpClientMockResponse(
-                    method, url, status=401, json={"errorSummary": "no"}
-                )
-            return AiohttpClientMockResponse(
-                method, url, json={"status": "SUCCESS", "sessionToken": "one-shot"}
-            )
-
-        async def authorize(
-            method: str, url: URL, data: Any
-        ) -> AiohttpClientMockResponse:
-            state = url.query["state"]
-            return AiohttpClientMockResponse(
-                method,
-                url,
-                status=302,
-                headers={"Location": f"{REDIRECT_URI}?code=c0de&state={state}"},
-            )
-
-        async def products(
-            method: str, url: URL, data: Any
-        ) -> AiohttpClientMockResponse:
-            if self.reads_fail_after_request and self.posted:
-                return AiohttpClientMockResponse(method, url, status=500)
-            if self.locked_out:
-                return AiohttpClientMockResponse(method, url, status=401)
-            if self.slow:
-                await asyncio.sleep(0)
-            station = {
-                "id": STATION,
-                "name": "Home",
-                "tariff_details": {
-                    "reimbursement_tariff": f"RP{round(self.amount * 100):03d}",
-                    "reimbursement_tariff_can_be_updated": self.can_update,
-                    "reimbursement_amount": self.amount,
-                    "max_tariff": self.maximum,
-                    "min_tariff": self.minimum,
-                    "segment_code": "RP",
-                    "is_dynamic": self.dynamic,
-                },
-            }
-            return AiohttpClientMockResponse(
-                method,
-                url,
-                json={"value": {"data": {"chargeStations": [station], "tokens": []}}},
-            )
-
-        async def schedule(
-            method: str, url: URL, data: Any
-        ) -> AiohttpClientMockResponse:
-            return AiohttpClientMockResponse(
-                method, url, json={"value": {"data": self.schedule}}
-            )
-
-        async def history(
-            method: str, url: URL, data: Any
-        ) -> AiohttpClientMockResponse:
-            return AiohttpClientMockResponse(
-                method, url, json={"value": {"data": {"data": self.history}}}
-            )
-
-        async def post(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
-            self.post_attempts += 1
-            if self.slow:
-                await asyncio.sleep(0)
-            if self.post_status != 200:
-                return AiohttpClientMockResponse(
-                    method, url, status=self.post_status, text="<html>down</html>"
-                )
-            self.posted.append(data)
-            # A change for today goes to the history at once, and only later
-            # to the station's current amount.
-            self.history.append(
-                {
-                    "modified_on": "2026-08-21T19:00:00.000Z",
-                    "old_reimbursement_tariff": self.amount,
-                    "new_reimbursement_tariff": data["reimbursement_amount"],
-                }
-            )
-            return AiohttpClientMockResponse(method, url, json={"value": {"data": {}}})
-
-        async def patch(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
-            self.patched.append(data)
-            return AiohttpClientMockResponse(method, url, json={"value": {"data": {}}})
-
-        mocker.post(f"{OKTA_HOST}/api/v1/authn", side_effect=authn)
-        mocker.get(
-            re.compile(rf"{re.escape(ISSUER)}/v1/authorize.*"), side_effect=authorize
-        )
-        mocker.post(
-            f"{ISSUER}/v1/token",
-            json={"access_token": "bearer", "token_type": "Bearer", "expires_in": 3600},
-        )
-        mocker.post(f"{API_BASE}/products/get-products/", side_effect=products)
-        mocker.get(
-            f"{API_BASE}/actionschedulers/reimbursement/{STATION}", side_effect=schedule
-        )
-        mocker.patch(
-            f"{API_BASE}/actionschedulers/reimbursement/{STATION}", side_effect=patch
-        )
-        mocker.get(
-            f"{API_BASE}/chargestation/reimbursementtariffaudithistory/{STATION}",
-            side_effect=history,
-        )
-        mocker.post(f"{API_BASE}/actionschedulers/reimbursement", side_effect=post)
-
-
-@pytest.fixture
-def portal(aioclient_mock: AiohttpClientMocker) -> Portal:
-    """Return the mocked e-mobility portal."""
-    mocked = Portal()
-    mocked.register(aioclient_mock)
-    return mocked
-
-
-@pytest.fixture(autouse=True)
-async def _brussels(hass: HomeAssistant) -> None:
-    """Run in the zone the portal's page computes its run dates in."""
-    await hass.config.async_set_time_zone("Europe/Brussels")
-
-
-def set_price(
-    hass: HomeAssistant, price: str = "0.515982", month: str | None = "august 2026"
-) -> None:
-    """Set the price sensor the way Belgian Electricity Prices does."""
-    attributes: dict[str, Any] = {"unit_of_measurement": "EUR/kWh"}
-    if month is not None:
-        attributes |= {"snapshot_publication": month, "snapshot_stale": False}
-    hass.states.async_set(PRICE, price, attributes)
-
-
-def emobility_entry(**options: Any) -> MockConfigEntry:
-    """Return an e-mobility entry following the price sensor."""
-    return MockConfigEntry(
-        domain=DOMAIN,
-        version=VERSION,
-        unique_id=f"{KIND_EMOBILITY}_{STATION}",
-        title="eMobility s•••@e•••.com",
-        data={
-            CONF_EMAIL: EMAIL,
-            CONF_PASSWORD: PASSWORD,
-            CONF_KIND: KIND_EMOBILITY,
-            CONF_STATION: STATION,
-        },
-        options={CONF_PRICE_ENTITY: PRICE, CONF_AUTO_REIMBURSE: True, **options},
-    )
-
-
-async def setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    """Add the entry and set it up."""
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-
-def request(amount: float) -> dict[str, Any]:
-    """Return the body the page posts for a reimbursement from today."""
-    return {
-        "charge_station_id": STATION,
-        "reimbursement_amount": amount,
-        "run_date": TODAY_RUN_DATE,
-        "set_dynamic": False,
-    }
+pytestmark = pytest.mark.usefixtures("brussels")
 
 
 @pytest.mark.parametrize(
@@ -1049,7 +849,11 @@ async def test_a_charge_station_is_set_up(hass: HomeAssistant, portal: Portal) -
         CONF_KIND: KIND_EMOBILITY,
         CONF_STATION: STATION,
     }
-    assert dict(entry.options) == {CONF_PRICE_ENTITY: PRICE, CONF_AUTO_REIMBURSE: True}
+    assert dict(entry.options) == {
+        CONF_PRICE_ENTITY: PRICE,
+        CONF_AUTO_REIMBURSE: True,
+        CONF_READ_CHARGING: True,
+    }
     assert entry.state is ConfigEntryState.LOADED
     # No meters can be added to it.
     assert entry.supported_subentry_types == {}
@@ -1275,11 +1079,20 @@ async def test_options_change_what_is_followed(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "reimbursement"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_PRICE_ENTITY: PRICE, CONF_AUTO_REIMBURSE: False}
+        result["flow_id"],
+        {
+            CONF_PRICE_ENTITY: PRICE,
+            CONF_AUTO_REIMBURSE: False,
+            CONF_READ_CHARGING: False,
+        },
     )
     await hass.async_block_till_done()
 
-    assert dict(entry.options) == {CONF_PRICE_ENTITY: PRICE, CONF_AUTO_REIMBURSE: False}
+    assert dict(entry.options) == {
+        CONF_PRICE_ENTITY: PRICE,
+        CONF_AUTO_REIMBURSE: False,
+        CONF_READ_CHARGING: False,
+    }
     assert entry.runtime_data.automatic is False
 
 

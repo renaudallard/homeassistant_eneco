@@ -74,10 +74,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import EnecoAuthError, EnecoConnectionError, EnecoError
+from .charging import ChargingCoordinator
 from .const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
     CONF_PRICE_ENTITY,
+    CONF_READ_CHARGING,
     CONF_STATION,
     DOMAIN,
     KIND_EMOBILITY,
@@ -357,6 +359,8 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         # One read and request at a time: the button and the run by itself
         # each reading no change waiting would both send one.
         self._lock = asyncio.Lock()
+        # What reads the station's status and the cards, when that is asked for.
+        self.charging: ChargingCoordinator | None = None
 
     async def async_load(self) -> None:
         """Restore the last request made."""
@@ -666,6 +670,11 @@ async def async_setup_emobility(
     coordinator = ReimbursementCoordinator(hass, entry, client)
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
+    if entry.options.get(CONF_READ_CHARGING, True):
+        coordinator.charging = ChargingCoordinator(
+            hass, entry, client, coordinator.station_id
+        )
+        await coordinator.charging.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_track_price()

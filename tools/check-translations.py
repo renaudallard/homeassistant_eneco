@@ -178,6 +178,9 @@ def main() -> int:
     for platform in strings["entity"]:
         entities += (BASE / f"{platform}.py").read_text(encoding="utf-8")
         declared |= set(strings["entity"][platform])
+    # The charge station's status and the cards' sensors sit in a module of
+    # their own, keyed the same way.
+    entities += (BASE / "charging_entity.py").read_text(encoding="utf-8")
     # The charge station's entities hand their key to their base class.
     used = set(re.findall(r'translation_key="([a-z_]+)"', entities)) | set(
         re.findall(

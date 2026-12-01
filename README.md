@@ -46,7 +46,8 @@ Brings your Eneco Belgium account into Home Assistant:
   [Monthly advance](#monthly-advance).
 - **Charge station reimbursement.** Keeps what Eneco eMobility reimburses for
   charging a company car at home at the price you pay for electricity, as it
-  changes: [Charge station reimbursement](#charge-station-reimbursement).
+  changes, and shows what the charge station is doing and the last charge of
+  each charge card: [Charge station reimbursement](#charge-station-reimbursement).
 
 Eneco lets you enter meter readings by hand at
 *My Eneco > Consommation > Encoder un relevé*. If your smart meter is already in
@@ -520,8 +521,9 @@ time the price changes.
 2. **Charge station.** Only asked when the login has more than one.
 3. **Reimbursement.** The price sensor to follow, which has to be in EUR/kWh,
    offered as the *Current price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
-   entry when there is one, and whether to keep the reimbursement at the price
-   without being asked.
+   entry when there is one, whether to keep the reimbursement at the price
+   without being asked, and whether to read the station's status and the
+   charge cards.
 
 The entry has no meters and needs no energy login. Its price is the sensor's,
 VAT included, **rounded up to the cent**: 0.512 €/kWh is asked for as 0.52. On
@@ -585,6 +587,31 @@ button does. The card goes once the portal has the amount, whether set from
 here or on the portal itself, when keeping it at the price is switched
 back on, and when the entry is disabled or removed. Each month has its own card: one you ignore stays out of sight for that
 month and comes back the next if the reimbursement is still behind.
+
+#### Station status and charge cards
+
+With *Read the charge cards and the station status* on, as it is unless you
+switch it off in the options, the portal is also read every ten minutes for
+what the charge station is doing and for the last charge made with each
+charge card of the login, at home or anywhere else:
+
+| Entity | Purpose |
+| --- | --- |
+| `sensor.*_charge_station_status` | What the charge point is doing, in the portal's words: available, in use, blocked, out of order and so on, with `last_updated` and `idle_since` |
+| `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, and `at_home`, whether it was at your own charge station |
+| `sensor.eneco_charge_card_*_last_charge_energy` | What that charge took, in kWh |
+| `sensor.eneco_charge_card_*_last_charge_cost` | What the portal counts for it, in EUR: its cost at a public charger, what is reimbursed at home |
+
+Each card is a device of its own, named by the last characters of its number.
+A station with several charge points gets a numbered status for each. *In
+use* is the portal's word for a car plugged in, charging or not; `idle_since`
+says since when it draws nothing. Charges are listed once billed, so one made
+away from home can show hours or days late. Where a car stood is kept by the
+name and the city of the place only, never the street or the coordinates,
+and the diagnostics name no card and no place. A card the login gains or
+loses is taken up when the entry is next loaded. While the portal cannot be
+read these sensors are unavailable, rather than showing a status that may be
+old.
 
 If the price sensor followed is renamed or removed, nothing can be followed
 any more: a repair card names it until another is chosen under *Configure*, or

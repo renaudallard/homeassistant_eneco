@@ -61,10 +61,26 @@ CLIENT_ID: Final = "0oa32et3kytG1xJmp417"
 REDIRECT_URI: Final = "https://my.eneco-emobility.com/login"
 API_BASE: Final = "https://connect.eneco-emobility.com/cpm/v1"
 PORTAL_URL: Final = "https://my.eneco-emobility.com/edriver-portal/reimbursement"
+CARDS_URL: Final = "https://my.eneco-emobility.com/edriver-portal/charge-card"
 
 # An OAuth error code, such as login_required: nothing else from the redirect
 # is ever quoted.
 _ERROR_CODE_RE: Final = re.compile(r"[a-z_]{1,64}")
+# A name or a time of the portal is shown as an attribute: one short line.
+_MAX_TEXT: Final = 100
+# More charges than a card makes in years: the rest of an answer is not read.
+_MAX_SESSIONS: Final = 5000
+
+
+@dataclass(frozen=True, slots=True)
+class Evse:
+    """A charge point of a charge station, and what it is doing."""
+
+    uid: str
+    # As the portal gives it, in OCPI's words: AVAILABLE, CHARGING, ...
+    status: str
+    last_updated: str | None
+    idle_since: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +95,30 @@ class ChargeStation:
     minimum: Decimal | None
     maximum: Decimal | None
     dynamic: bool
+    evses: tuple[Evse, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ChargeCard:
+    """A charge card of the login, as the portal lists its tokens."""
+
+    identifier: str
+
+
+@dataclass(frozen=True, slots=True)
+class ChargeSession:
+    """One charge made with a card."""
+
+    started: str
+    stopped: str | None
+    energy: Decimal | None
+    # What the portal counts for it: its cost at a public charger, what is
+    # reimbursed at home.
+    cost: Decimal | None
+    price: Decimal | None
+    place: str | None
+    city: str | None
+    evse_uid: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +152,44 @@ def _amount(value: Any) -> Decimal | None:
     return amount if amount.is_finite() else None
 
 
+def _text(value: Any) -> str | None:
+    """Return a text of the portal cut to a line, or None if it is none."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return " ".join(value.split())[:_MAX_TEXT]
+
+
+def _evses(entry: dict[str, Any]) -> tuple[Evse, ...]:
+    """Return the charge points a product entry lists for a station."""
+    listed = entry.get("evses")
+    return tuple(
+        Evse(
+            uid=item["uid"],
+            status=str(item.get("status") or ""),
+            last_updated=_text(item.get("last_updated")),
+            idle_since=_text(item.get("idle_since")),
+        )
+        for item in (listed if isinstance(listed, list) else [])
+        if isinstance(item, dict) and isinstance(item.get("uid"), str) and item["uid"]
+    )
+
+
+def _session(row: dict[str, Any]) -> ChargeSession:
+    """Return the charge a row of a card's sessions describes."""
+    location = row.get("location")
+    where = location if isinstance(location, dict) else {}
+    return ChargeSession(
+        started=row["start_date_time"],
+        stopped=_text(row.get("stop_date_time")),
+        energy=_amount(row.get("total_energy")),
+        cost=_amount(row.get("customer_total")),
+        price=_amount(row.get("cost_per_kwh")),
+        place=_text(where.get("name")),
+        city=_text(where.get("city")),
+        evse_uid=_text(row.get("evse_uid")),
+    )
+
+
 def _station(entry: dict[str, Any]) -> ChargeStation:
     """Return the charge station a product entry describes."""
     tariff = entry.get("tariff_details")
@@ -124,6 +202,7 @@ def _station(entry: dict[str, Any]) -> ChargeStation:
         minimum=_amount(details.get("min_tariff")),
         maximum=_amount(details.get("max_tariff")),
         dynamic=details.get("is_dynamic") is True,
+        evses=_evses(entry),
     )
 
 
@@ -304,17 +383,66 @@ class EmobilityClient:
 
     async def async_get_stations(self) -> list[ChargeStation]:
         """Return the charge stations of the login."""
+        return (await self.async_get_products())[0]
+
+    async def async_get_products(self) -> tuple[list[ChargeStation], list[ChargeCard]]:
+        """Return the charge stations and the charge cards of the login."""
         data = await self._async_api(
             "POST", "/products/get-products/", "products", {"identityType": "contact"}
         )
         stations = data.get("chargeStations") if isinstance(data, dict) else None
         if not isinstance(stations, list):
             raise EnecoConnectionError("the portal listed no charge stations")
-        return [
-            _station(entry)
-            for entry in stations
-            if isinstance(entry, dict) and entry.get("id")
+        tokens = data.get("tokens")
+        return (
+            [
+                _station(entry)
+                for entry in stations
+                if isinstance(entry, dict) and entry.get("id")
+            ],
+            [
+                ChargeCard(identifier=entry["id"])
+                for entry in (tokens if isinstance(tokens, list) else [])
+                if isinstance(entry, dict)
+                and isinstance(entry.get("id"), str)
+                and entry["id"]
+            ],
+        )
+
+    async def async_get_last_session(
+        self, card: str, start: datetime, end: datetime
+    ) -> ChargeSession | None:
+        """Return the newest charge made with a card between two local times.
+
+        The page asks with times in the browser's zone, with no zone given.
+        Charges come as they are billed, so one can show hours or days late.
+        """
+        payload = await self._async_api(
+            "POST",
+            "/chargesessionsoverview/evcoid/search",
+            "charges of a card",
+            {
+                "startDate": start.strftime("%Y-%m-%dT%H:%M:%S"),
+                "endDate": end.strftime("%Y-%m-%dT%H:%M:%S"),
+                "evcoId": card,
+                "useNewCalc": True,
+            },
+            raw=True,
+        )
+        # This one answers {"data": {"data": [...], "error": [...]}}.
+        outer = payload.get("data") if isinstance(payload, dict) else None
+        rows = outer.get("data") if isinstance(outer, dict) else None
+        if not isinstance(rows, list):
+            raise EnecoConnectionError("the e-mobility portal sent no charges")
+        # ISO times in UTC, all written alike, so they sort as text.
+        dated = [
+            row
+            for row in rows[:_MAX_SESSIONS]
+            if isinstance(row, dict) and isinstance(row.get("start_date_time"), str)
         ]
+        if not dated:
+            return None
+        return _session(max(dated, key=lambda row: row["start_date_time"]))
 
     async def async_get_schedule(self, station: str) -> Schedule | None:
         """Return the change of the reimbursement waiting for its day, if any.
@@ -394,11 +522,13 @@ class EmobilityClient:
         body: dict[str, Any] | None = None,
         *,
         missing_ok: bool = False,
+        raw: bool = False,
     ) -> Any:
         """Call the API, signing in again once if the token is refused.
 
         ``what`` names the call in errors and logs, which never carry the
-        path: it holds the charge station id.
+        path: it holds the charge station id. ``raw`` hands the answer back
+        as it came, for the calls that do not wrap it in a value.
         """
         if self._token is None:
             await self._async_renew_token(None)
@@ -416,6 +546,8 @@ class EmobilityClient:
             raise EnecoConnectionError(
                 f"the e-mobility portal returned HTTP {status} for the {what}"
             )
+        if raw:
+            return payload
         value = payload.get("value") if isinstance(payload, dict) else None
         if not isinstance(value, dict):
             if method != "GET" and status < HTTPStatus.MULTIPLE_CHOICES:

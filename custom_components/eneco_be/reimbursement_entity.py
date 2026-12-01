@@ -43,6 +43,17 @@ from .reimbursement import ReimbursementCoordinator, band_sensors
 EUR_PER_KWH = "EUR/kWh"
 
 
+def station_device(station: str) -> DeviceInfo:
+    """Return the device that stands for a charge station."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"emobility_{station}")},
+        entry_type=DeviceEntryType.SERVICE,
+        manufacturer="Eneco",
+        name="Eneco charge station",
+        configuration_url=PORTAL_URL,
+    )
+
+
 class ReimbursementEntity(CoordinatorEntity[ReimbursementCoordinator]):
     """An entity of the charge station an e-mobility entry follows."""
 
@@ -54,13 +65,7 @@ class ReimbursementEntity(CoordinatorEntity[ReimbursementCoordinator]):
         station = coordinator.station_id
         self._attr_translation_key = key
         self._attr_unique_id = f"{station}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"emobility_{station}")},
-            entry_type=DeviceEntryType.SERVICE,
-            manufacturer="Eneco",
-            name="Eneco charge station",
-            configuration_url=PORTAL_URL,
-        )
+        self._attr_device_info = station_device(station)
 
 
 class ReimbursementSensor(ReimbursementEntity, SensorEntity):

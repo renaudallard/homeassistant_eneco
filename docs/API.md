@@ -421,3 +421,41 @@ old figure for hours, nothing is listed as waiting, and only the history has it.
 `data.data[]` with `modified_on` (ISO, UTC), `old_reimbursement_tariff`,
 `new_reimbursement_tariff` and `modified_by`. A change appears here as soon as it
 is asked for.
+
+### Charge points and charge cards
+
+`POST /products/get-products/` also lists, for each charge station, its `evses[]`: `uid`,
+`status` in OCPI's words (`AVAILABLE`, `CHARGING`, ...; `CHARGING` was seen for a car
+plugged in hours after it stopped drawing), `last_updated`, `idle_since` and its
+`connectors[]`. `GET /chargestation/evse/{evseUid}` gives the same for one charge point,
+with the address of the station. The page reads it again every four minutes.
+
+`data.tokens[]` are the charge cards of the login: `id` (the contract id, `BE-...`),
+`name`, `startDate`, `endDate`, `agreementState` and the driver and employer they belong to.
+
+### `POST /chargesessionsoverview/evcoid/search`
+
+The charges made with a card. Body, the times local and without a zone:
+
+```json
+{
+  "startDate": "2026-09-01T00:00:00",
+  "endDate": "2026-12-01T23:59:59",
+  "evcoId": "BE-...",
+  "useNewCalc": true
+}
+```
+
+The answer is not wrapped like the others: `{"data": {"data": [...], "error": [...]}}`.
+Each charge has `start_date_time` and `stop_date_time` (ISO, UTC), `total_energy` in kWh,
+`customer_total` in EUR (at the home station, what is reimbursed), `cost_per_kwh`,
+`evse_uid` and a `location` with `name`, `address`, `city`, `postcal_code` and
+`coordinates`.
+
+A search over more than a year is refused: 365 days answered, 366 gave HTTP 400 with
+`{"errors": [{"errorField": "EndDate", ...}], "hasErrors": true}` saying the end date must
+be at most a year after the start. A window lying years back is answered like any other.
+
+`POST /cdrs/evse/search` with `StartDate`, `EndDate` and `EvseUid` lists the charges at a
+charge point instead (`total_energy` and `total_reimbursement_cost` as strings); the
+integration does not use it.

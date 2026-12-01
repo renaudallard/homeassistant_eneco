@@ -69,6 +69,7 @@ from .const import (
     CONF_KIND,
     CONF_PRICE_ENTITY,
     CONF_READ_BILLS,
+    CONF_READ_CHARGING,
     CONF_STATION,
     DOMAIN,
     KIND_EMOBILITY,
@@ -141,6 +142,7 @@ REIMBURSEMENT_SCHEMA = vol.Schema(
             selector.EntitySelectorConfig(domain="sensor")
         ),
         vol.Required(CONF_AUTO_REIMBURSE, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_READ_CHARGING, default=True): selector.BooleanSelector(),
     }
 )
 

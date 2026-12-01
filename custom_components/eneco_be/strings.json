@@ -103,11 +103,13 @@
         "description": "Choose the price the reimbursement follows.",
         "data": {
           "price_entity": "Price sensor",
-          "auto_reimburse": "Keep the reimbursement at the price"
+          "auto_reimburse": "Keep the reimbursement at the price",
+          "read_charging": "Read the charge cards and the station status"
         },
         "data_description": {
           "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
-          "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks."
+          "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks.",
+          "read_charging": "Every 10 minutes, read what the charge station is doing and the last charge of each charge card of this login, with its energy, its cost and the name and city of the place. Each card gets a device of its own."
         }
       },
       "emobility_reconfigure": {
@@ -230,11 +232,13 @@
         "description": "Choose the price the reimbursement follows.",
         "data": {
           "price_entity": "Price sensor",
-          "auto_reimburse": "Keep the reimbursement at the price"
+          "auto_reimburse": "Keep the reimbursement at the price",
+          "read_charging": "Read the charge cards and the station status"
         },
         "data_description": {
           "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
-          "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks."
+          "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks.",
+          "read_charging": "Every 10 minutes, read what the charge station is doing and the last charge of each charge card of this login, with its energy, its cost and the name and city of the place. Each card gets a device of its own."
         }
       }
     },
@@ -302,6 +306,41 @@
       },
       "last_request": {
         "name": "Last reimbursement request"
+      },
+      "station_status": {
+        "name": "Status",
+        "state": {
+          "available": "Available",
+          "blocked": "Blocked",
+          "charging": "In use",
+          "inoperative": "Inoperative",
+          "outoforder": "Out of order",
+          "planned": "Planned",
+          "removed": "Removed",
+          "reserved": "Reserved"
+        }
+      },
+      "station_status_numbered": {
+        "name": "Status {number}",
+        "state": {
+          "available": "Available",
+          "blocked": "Blocked",
+          "charging": "In use",
+          "inoperative": "Inoperative",
+          "outoforder": "Out of order",
+          "planned": "Planned",
+          "removed": "Removed",
+          "reserved": "Reserved"
+        }
+      },
+      "last_charge": {
+        "name": "Last charge"
+      },
+      "last_charge_energy": {
+        "name": "Last charge energy"
+      },
+      "last_charge_cost": {
+        "name": "Last charge cost"
       }
     },
     "time": {

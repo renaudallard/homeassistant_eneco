@@ -1,0 +1,139 @@
+# Copyright (c) 2026 Renaud Allard <renaud@allard.it>
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""Read what a charge station is doing and the last charge of each charge card.
+
+The portal gives both to the login of an e-mobility entry: the state of each
+charge point of the station, and for every charge card the charges made with
+it, at home or anywhere else.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+import logging
+from typing import Final, override
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import EnecoAuthError, EnecoError
+from .const import DOMAIN
+from .emobility_api import ChargeSession, EmobilityClient, Evse
+
+_LOGGER = logging.getLogger(__name__)
+
+UPDATE_INTERVAL: Final = timedelta(minutes=10)
+# The portal refuses a search over more than a year (HTTP 400, seen at 366
+# days), so none is ever asked over more than this.
+MAX_WINDOW: Final = timedelta(days=360)
+# How far back a card's charges are asked for: as far as the portal lets the
+# first time, to find the last charge of a card seldom used, then a month
+# while it has none, as charges are listed when billed and can show days late.
+LATER_LOOK: Final = timedelta(days=31)
+# The times are sent without a zone, the way the page does: a day more on
+# each side covers whichever one the portal reads them in.
+MARGIN: Final = timedelta(days=1)
+
+
+@dataclass(frozen=True, slots=True)
+class ChargingData:
+    """The charge points of the station, and the last charge of each card."""
+
+    evses: tuple[Evse, ...]
+    sessions: dict[str, ChargeSession | None]
+
+
+class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
+    """Read the station's charge points and each card's last charge."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: EmobilityClient,
+        station_id: str,
+    ) -> None:
+        """Bind the coordinator to the entry's charge station."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} charging",
+            update_interval=UPDATE_INTERVAL,
+        )
+        self.client = client
+        self.station_id = station_id
+        # The last charge found for each card, kept when a read finds none
+        # newer, and the cards already looked a year back for.
+        self._last: dict[str, ChargeSession] = {}
+        self._looked_far: set[str] = set()
+
+    def _since(self, card: str, now: datetime, until: datetime) -> datetime:
+        """Return from when to ask for the charges of a card, up to ``until``.
+
+        From its last charge on once it has one. That can be over a year
+        ago: the search then covers what the portal allows, and finding
+        nothing newer leaves the charge known standing.
+        """
+        furthest = until - MAX_WINDOW
+        known = self._last.get(card)
+        started = dt_util.parse_datetime(known.started) if known else None
+        if started is not None:
+            return max(dt_util.as_local(started) - MARGIN, furthest)
+        return now - LATER_LOOK if card in self._looked_far else furthest
+
+    @override
+    async def _async_update_data(self) -> ChargingData:
+        """Read the station and the charges of every card."""
+        try:
+            stations, cards = await self.client.async_get_products()
+            station = next(
+                (s for s in stations if s.identifier == self.station_id), None
+            )
+            if station is None:
+                raise UpdateFailed("the login no longer lists the charge station")
+            now = dt_util.now()
+            sessions: dict[str, ChargeSession | None] = {}
+            until = now + MARGIN
+            for card in cards:
+                found = await self.client.async_get_last_session(
+                    card.identifier, self._since(card.identifier, now, until), until
+                )
+                self._looked_far.add(card.identifier)
+                known = self._last.get(card.identifier)
+                if found is not None and (
+                    known is None or found.started >= known.started
+                ):
+                    self._last[card.identifier] = found
+                sessions[card.identifier] = self._last.get(card.identifier)
+        except EnecoAuthError as err:
+            if self.client.refused:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            raise UpdateFailed(str(err)) from err
+        except EnecoError as err:
+            raise UpdateFailed(str(err)) from err
+        return ChargingData(station.evses, sessions)

@@ -55,6 +55,31 @@
       },
       "last_request": {
         "default": "mdi:clock-check-outline"
+      },
+      "station_status": {
+        "default": "mdi:ev-station",
+        "state": {
+          "charging": "mdi:ev-plug-type2",
+          "outoforder": "mdi:alert-circle-outline",
+          "inoperative": "mdi:power-plug-off-outline"
+        }
+      },
+      "station_status_numbered": {
+        "default": "mdi:ev-station",
+        "state": {
+          "charging": "mdi:ev-plug-type2",
+          "outoforder": "mdi:alert-circle-outline",
+          "inoperative": "mdi:power-plug-off-outline"
+        }
+      },
+      "last_charge": {
+        "default": "mdi:battery-charging-outline"
+      },
+      "last_charge_energy": {
+        "default": "mdi:lightning-bolt"
+      },
+      "last_charge_cost": {
+        "default": "mdi:cash"
       }
     },
     "time": {

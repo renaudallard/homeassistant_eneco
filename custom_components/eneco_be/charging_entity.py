@@ -1,0 +1,281 @@
+# Copyright (c) 2026 Renaud Allard <renaud@allard.it>
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""Entities of an e-mobility entry: the station's status, each card's last charge."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final, override
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfEnergy
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
+
+from .charging import ChargingCoordinator
+from .const import DOMAIN
+from .emobility_api import CARDS_URL, ChargeSession, Evse
+from .reimbursement_entity import station_device
+
+# OCPI's states of a charge point, in lower case. Its UNKNOWN is left out: it
+# is what Home Assistant already calls a state it does not know.
+STATUSES: Final = (
+    "available",
+    "blocked",
+    "charging",
+    "inoperative",
+    "outoforder",
+    "planned",
+    "removed",
+    "reserved",
+)
+STATUS: Final = "station_status"
+CARD_PREFIX: Final = "card_"
+
+
+@dataclass(frozen=True, kw_only=True)
+class CardSensorDescription(SensorEntityDescription):
+    """Describes a sensor of a card and how to read it off its last charge."""
+
+    value_fn: Callable[[ChargeSession], datetime | float | None]
+
+
+def _float(value: Any) -> float | None:
+    """Return a decimal as a float for a state or an attribute."""
+    return None if value is None else float(value)
+
+
+CARD_SENSORS: Final = (
+    CardSensorDescription(
+        key="last_charge",
+        translation_key="last_charge",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda session: dt_util.parse_datetime(session.started),
+    ),
+    CardSensorDescription(
+        key="last_charge_energy",
+        translation_key="last_charge_energy",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=lambda session: _float(session.energy),
+    ),
+    CardSensorDescription(
+        key="last_charge_cost",
+        translation_key="last_charge_cost",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="EUR",
+        suggested_display_precision=2,
+        value_fn=lambda session: _float(session.cost),
+    ),
+)
+
+
+def card_tail(card: str) -> str:
+    """Return the end of a card's number, enough to tell two cards apart."""
+    return "".join(char for char in card if char.isalnum())[-4:]
+
+
+class StationStatusSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
+    """What a charge point of the station is doing, in the portal's words."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(STATUSES)
+
+    def __init__(self, coordinator: ChargingCoordinator, uid: str, number: int) -> None:
+        """Bind the sensor to one charge point, numbered when there are several."""
+        super().__init__(coordinator)
+        self._uid = uid
+        if number:
+            self._attr_translation_key = "station_status_numbered"
+            self._attr_translation_placeholders = {"number": str(number)}
+        else:
+            self._attr_translation_key = "station_status"
+        self._attr_unique_id = f"{coordinator.station_id}_{uid}_{STATUS}"
+        self._attr_device_info = station_device(coordinator.station_id)
+
+    @property
+    def _evse(self) -> Evse | None:
+        """Return the charge point as last read."""
+        return next(
+            (e for e in self.coordinator.data.evses if e.uid == self._uid), None
+        )
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return whether the last read listed the charge point."""
+        return super().available and self._evse is not None
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the state, or none for one this integration has no word for."""
+        evse = self._evse
+        status = evse.status.lower() if evse is not None else ""
+        return status if status in STATUSES else None
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return since when the state holds, and since when it draws nothing."""
+        evse = self._evse
+        return {
+            "last_updated": evse.last_updated if evse else None,
+            "idle_since": evse.idle_since if evse else None,
+        }
+
+
+class CardSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
+    """One figure of the last charge made with a charge card."""
+
+    _attr_has_entity_name = True
+    entity_description: CardSensorDescription
+
+    def __init__(
+        self,
+        coordinator: ChargingCoordinator,
+        card: str,
+        description: CardSensorDescription,
+    ) -> None:
+        """Bind the sensor to one card."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._card = card
+        self._attr_unique_id = f"{card}_{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{CARD_PREFIX}{card}")},
+            entry_type=DeviceEntryType.SERVICE,
+            manufacturer="Eneco",
+            name=f"Eneco charge card {card_tail(card)}",
+            configuration_url=CARDS_URL,
+        )
+
+    @property
+    def _session(self) -> ChargeSession | None:
+        """Return the last charge found for the card."""
+        return self.coordinator.data.sessions.get(self._card)
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return whether the last read still listed the card."""
+        return super().available and self._card in self.coordinator.data.sessions
+
+    @property
+    @override
+    def native_value(self) -> datetime | float | None:
+        """Return the figure, or none while the card has no charge."""
+        session = self._session
+        return None if session is None else self.entity_description.value_fn(session)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the rest of the charge, on the sensor holding when it began.
+
+        The place by its name and city only: where a car was is not kept to
+        the street or the coordinates.
+        """
+        session = self._session
+        if self.entity_description.key != "last_charge" or session is None:
+            return None
+        home = {evse.uid for evse in self.coordinator.data.evses}
+        return {
+            "ended": session.stopped,
+            "price_per_kwh": _float(session.price),
+            "place": session.place,
+            "city": session.city,
+            "at_home": session.evse_uid in home,
+        }
+
+
+@callback
+def charging_sensors(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: ChargingCoordinator
+) -> list[SensorEntity]:
+    """Return the sensors of the station's charge points and of the cards.
+
+    A card another entry of the same login already has sensors for is left
+    to that entry: a second set under the same ids would be refused.
+    """
+    registry = er.async_get(hass)
+    evses = coordinator.data.evses
+    entities: list[SensorEntity] = [
+        StationStatusSensor(coordinator, evse.uid, n + 1 if len(evses) > 1 else 0)
+        for n, evse in enumerate(evses)
+    ]
+    for card in coordinator.data.sessions:
+        taken = (
+            registry.async_get(entity_id)
+            for description in CARD_SENSORS
+            if (
+                entity_id := registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{card}_{description.key}"
+                )
+            )
+        )
+        if any(item and item.config_entry_id != entry.entry_id for item in taken):
+            continue
+        entities += [CardSensor(coordinator, card, d) for d in CARD_SENSORS]
+    return entities
+
+
+@callback
+def async_prune_charging(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: ChargingCoordinator | None
+) -> None:
+    """Take away what is no longer read: everything, or the cards that are gone.
+
+    With no coordinator the reading is switched off, and the status goes too.
+    """
+    cards = set(coordinator.data.sessions) if coordinator is not None else set()
+    if coordinator is None:
+        registry = er.async_get(hass)
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if item.domain == "sensor" and item.unique_id.endswith(f"_{STATUS}"):
+                registry.async_remove(item.entity_id)
+    # A card's sensors go with its device.
+    devices = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if any(
+            domain == DOMAIN
+            and key.startswith(CARD_PREFIX)
+            and key.removeprefix(CARD_PREFIX) not in cards
+            for domain, key in device.identifiers
+        ):
+            # Left to another entry of the login that still reads the card.
+            devices.async_update_device(
+                device.id, remove_config_entry_id=entry.entry_id
+            )
