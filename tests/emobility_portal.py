@@ -81,6 +81,11 @@ class Portal:
         self.posted: list[dict[str, Any]] = []
         self.patched: list[dict[str, Any]] = []
         self.sign_ins = 0
+        # The change just asked for. As the portal does within seconds: it
+        # is listed as waiting at the first read of the waiting change, and
+        # at the one after is no longer, and in the history.
+        self.running: dict[str, Any] | None = None
+        self.shown_waiting = False
         # The charge points of the station, and the charges of each card.
         self.evses: list[dict[str, Any]] = [
             {
@@ -194,8 +199,33 @@ class Portal:
         async def schedule(
             method: str, url: URL, data: Any
         ) -> AiohttpClientMockResponse:
+            waiting = self.schedule
+            if self.running is not None and not self.shown_waiting:
+                self.shown_waiting = True
+                waiting = {
+                    "run_date": self.running["run_date"],
+                    "reimbursement_amount": self.running["reimbursement_amount"],
+                    "set_dynamic": False,
+                    "procurement_fee": None,
+                }
+            elif self.running is not None:
+                # Its old amount is the one asked for before it, not the one shown.
+                self.history.append(
+                    {
+                        "modified_on": f"2026-08-21T19:00:{len(self.posted):02d}.000Z",
+                        "old_reimbursement_tariff": max(
+                            self.history, key=lambda row: row["modified_on"]
+                        )["new_reimbursement_tariff"]
+                        if self.history
+                        else self.amount,
+                        "new_reimbursement_tariff": self.running[
+                            "reimbursement_amount"
+                        ],
+                    }
+                )
+                self.running = None
             return AiohttpClientMockResponse(
-                method, url, json={"value": {"data": self.schedule}}
+                method, url, json={"value": {"data": waiting}}
             )
 
         async def history(
@@ -214,20 +244,8 @@ class Portal:
                     method, url, status=self.post_status, text="<html>down</html>"
                 )
             self.posted.append(data)
-            # A change for today goes to the history at once, and only later
-            # to the station's current amount.
-            # Its old amount is the one asked for before it, not the one shown.
-            self.history.append(
-                {
-                    "modified_on": f"2026-08-21T19:00:{len(self.posted):02d}.000Z",
-                    "old_reimbursement_tariff": max(
-                        self.history, key=lambda row: row["modified_on"]
-                    )["new_reimbursement_tariff"]
-                    if self.history
-                    else self.amount,
-                    "new_reimbursement_tariff": data["reimbursement_amount"],
-                }
-            )
+            self.running = data
+            self.shown_waiting = False
             return AiohttpClientMockResponse(method, url, json={"value": {"data": {}}})
 
         async def patch(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:

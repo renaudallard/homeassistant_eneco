@@ -51,6 +51,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import (
+    CALLBACK_TYPE,
     CoreState,
     Event,
     EventStateChangedData,
@@ -65,6 +66,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_state_change_event,
     async_track_time_change,
 )
@@ -102,6 +104,11 @@ UPDATE_INTERVAL: Final = timedelta(hours=6)
 RUN_FROM: Final = time(6, 0)
 # A request that failed is not tried again sooner than this.
 RETRY_AFTER: Final = timedelta(hours=1)
+# How long after a request the portal is read once more. Read at once, it
+# still lists the change as waiting and has not put it in its history, which
+# it does within ten seconds; the sensors would show that until the next read,
+# hours later.
+READ_AGAIN_AFTER: Final = timedelta(minutes=1)
 CENT: Final = Decimal("0.01")
 
 # The day and night price sensors of a Belgian Electricity Prices entry.
@@ -377,6 +384,34 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         self._lock = asyncio.Lock()
         # What reads the station's status and the cards, when that is asked for.
         self.charging: ChargingCoordinator | None = None
+        self._read_again: CALLBACK_TYPE | None = None
+
+    @callback
+    def _async_read_later(self) -> None:
+        """Read the portal once more, a minute after a request."""
+
+        @callback
+        def _read(_now: datetime) -> None:
+            self._read_again = None
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_request_refresh(), f"{DOMAIN} reimbursement"
+            )
+
+        self._async_cancel_read_later()
+        self._read_again = async_call_later(self.hass, READ_AGAIN_AFTER, _read)
+
+    @callback
+    def _async_cancel_read_later(self) -> None:
+        """Drop the read planned after a request, if one is."""
+        if self._read_again is not None:
+            self._read_again()
+            self._read_again = None
+
+    @override
+    async def async_shutdown(self) -> None:
+        """Stop with the entry, or with Home Assistant, the planned read too."""
+        self._async_cancel_read_later()
+        await super().async_shutdown()
 
     async def async_load(self) -> None:
         """Restore the last request made."""
@@ -567,6 +602,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         self._settled(amount)
         self.handled = {"amount": str(amount), "requested_at": now.isoformat()}
         await self._store.async_save(self.handled)
+        self._async_read_later()
         return True
 
     @callback

@@ -574,7 +574,8 @@ The charge station gets a device with:
 | `sensor.*_last_reimbursement_request` | When a reimbursement was last asked for, the amount and the last error |
 | `button.*_request_reimbursement` | Ask for the proposed reimbursement now, even a second time that day |
 
-The portal is read every six hours. With *Keep the reimbursement at the
+The portal is read every six hours, and once more a minute after a request,
+when it has put the change in its history. With *Keep the reimbursement at the
 price* switched off in the options, nothing is sent until the button is
 pressed. A press that cannot ask, because the price is not the month's yet or
 the portal refuses it, fails the service call with the reason. The options

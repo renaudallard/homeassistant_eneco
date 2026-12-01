@@ -193,8 +193,18 @@ async def test_the_price_is_asked_for_and_a_correction_followed(
     assert entry.state is ConfigEntryState.LOADED
     assert portal.posted == [request(0.52)]
     assert state_of(hass, REIMBURSEMENT).state == "0.44"
+    # Read right after the request, the change is waiting and in no history.
     attributes = state_of(hass, REIMBURSEMENT).attributes
+    assert attributes["scheduled_amount"] == 0.52
+    assert attributes["last_change_amount"] == 0.44
+    # A minute later it is read again, as the portal then has it.
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    attributes = state_of(hass, REIMBURSEMENT).attributes
+    assert attributes["scheduled_amount"] is None
     assert attributes["last_change_amount"] == 0.52
+    assert len(portal.posted) == 1
     assert (
         state_of(hass, "sensor.eneco_charge_station_proposed_reimbursement").state
         == "0.52"
