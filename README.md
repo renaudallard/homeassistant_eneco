@@ -34,18 +34,25 @@
 
 ---
 
-Sends your electricity and gas meter readings to the Eneco Belgium customer
-portal once a day, taking the values from sensors Home Assistant already has.
+Brings your Eneco Belgium account into Home Assistant:
+
+- **Meter readings.** Sends your electricity and gas meter readings to the
+  portal once a day, taking the values from sensors Home Assistant already has.
+- **Bills.** Optionally reads your yearly bills, line by line, and checks them
+  against what a price integration says your contract costs:
+  [Reading bills](#reading-bills).
+- **Monthly advance.** Works out the advance you actually need from your own
+  bill and readings, and can set it on the portal at the press of a button:
+  [Monthly advance](#monthly-advance).
+- **Charge station reimbursement.** Keeps what Eneco eMobility reimburses for
+  charging a company car at home at the price you pay for electricity, once a
+  month: [Charge station reimbursement](#charge-station-reimbursement).
 
 Eneco lets you enter meter readings by hand at
 *My Eneco > Consommation > Encoder un relevé*. If your smart meter is already in
 Home Assistant, doing that by hand every day is pointless work. This integration
 reads the index of each register from the sensors you choose and posts them to
 the portal at a time you pick.
-
-It can also keep the reimbursement of an Eneco eMobility charge station at the
-price you pay for electricity, once a month: see
-[Charge station reimbursement](#charge-station-reimbursement).
 
 Requires Home Assistant **2026.8** or newer.
 
@@ -101,7 +108,7 @@ one into a `custom_components/eneco_be` you make yourself.
 *Settings > Devices & services > Add integration > Eneco Belgium*, then
 choose *Energy account* for meter readings and bills, or *Charge station* for
 the [reimbursement](#charge-station-reimbursement) of an eMobility charge
-station.
+station. An energy account then asks for:
 
 1. **Credentials.** The email and password of your My Eneco account.
 2. **Account, address, meter.** Only asked when you have more than one; the
@@ -504,8 +511,9 @@ read.
 
 If Eneco eMobility reimburses the charging of a company car at home, the
 amount per kWh is set by hand on the reimbursement page of
-my.eneco-emobility.com, and it should follow the price of your electricity. Choose *Charge station* when adding the integration to have
-it done once a month.
+my.eneco-emobility.com, and it should follow the price of your electricity.
+Choose *Charge station* when adding the integration to have it done once a
+month.
 
 1. **Credentials.** The email and password of your eMobility account, which is
    not the My Eneco one.
@@ -542,14 +550,18 @@ The charge station gets a device with:
 | Entity | Purpose |
 | --- | --- |
 | `sensor.*_reimbursement` | The reimbursement per kWh the portal holds now, with any change waiting, the last change and the bounds as attributes |
-| `sensor.*_proposed_reimbursement` | The price rounded up, once it is the current month's, with the reason as an attribute when there is none |
+| `sensor.*_proposed_reimbursement` | The price rounded up, once it is the current month's, with the reason as an attribute when there is none and `day_night_mean` saying whether the day and night prices were averaged |
 | `sensor.*_last_reimbursement_request` | When a reimbursement was last asked for, the amount, the month handled and the last error |
 | `button.*_request_reimbursement` | Ask for the proposed reimbursement now, whatever the month |
 
 The portal is read every six hours. With *Update the reimbursement every
 month* switched off in the options, nothing is sent until the button is
 pressed. A press that cannot ask, because the price is not the month's yet or
-the portal refuses it, fails the service call with the reason.
+the portal refuses it, fails the service call with the reason. The options
+also change the price sensor followed, and *Reconfigure* the credentials, as
+long as the new login still has the charge station. A refused password raises
+a reauthentication prompt and is not tried again meanwhile, as for an energy
+account.
 
 Switched off, a repair card under *Settings > System > Repairs* says so when
 the month's price asks for an amount the portal does not have, with the
@@ -557,9 +569,10 @@ amount asked for and the one reimbursed now. Its *Submit* asks for it, as the
 button does. The card goes once the portal has the amount, whether set from
 here or on the portal itself, and when the monthly update is switched back
 on. Each month has its own card: one you ignore stays out of sight for that
-month and comes back the next if the reimbursement is still behind. The options
-also change the price sensor followed, and *Reconfigure* the credentials, as
-long as the new login still has the charge station.
+month and comes back the next if the reimbursement is still behind.
+
+The entry is titled `eMobility` and the masked email, and its diagnostics
+leave out the email address, the password and the charge station id.
 
 ## Upgrading from 0.3 or earlier
 
@@ -573,8 +586,8 @@ back to an older release, so take a backup first if you might want to.
 
 ## Limitations
 
-- **No two-factor authentication.** The login is a plain Okta username and
-  password exchange. An account that requires MFA cannot be used headlessly. The
+- **No two-factor authentication.** Both logins, My Eneco and eMobility, are a
+  plain Okta username and password exchange. An account that requires MFA cannot be used headlessly. The
   setup form says so under the password field, but the attempt itself comes back
   as rejected credentials, with the Okta status only in the debug log.
 - **Whole units.** Eneco stores the index as a 32 bit integer, so values are
@@ -609,7 +622,7 @@ back to an older release, so take a backup first if you might want to.
 
 The portal has no public API. `docs/API.md` records how the endpoints, payloads
 and login sequence were established, from the source maps the site ships in
-production. In short: an Okta password grant produces a one-shot session token,
+production, and for the eMobility portal from its production scripts. In short: an Okta password grant produces a one-shot session token,
 NextAuth trades it for a session cookie, and the session yields the bearer token
 the REST API wants.
 
