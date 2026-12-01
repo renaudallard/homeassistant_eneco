@@ -127,6 +127,22 @@ def _station(entry: dict[str, Any]) -> ChargeStation:
     )
 
 
+def _answered(payload: Any, status: int) -> int:
+    """Return the status of an answer, its wrapper's own when that is an error.
+
+    Every answer carries a statusCode next to its value. One refusing
+    there under an HTTP 200 would pass for a change made.
+    """
+    wrapped = payload.get("statusCode") if isinstance(payload, dict) else None
+    if (
+        isinstance(wrapped, int)
+        and not isinstance(wrapped, bool)
+        and status < HTTPStatus.BAD_REQUEST <= wrapped <= 599
+    ):
+        return wrapped
+    return status
+
+
 def run_date(day: datetime) -> str:
     """Return the run date the reimbursement page sends for a local midnight.
 
@@ -427,7 +443,8 @@ class EmobilityClient:
                 if status == HTTPStatus.NO_CONTENT:
                     return None, status
                 try:
-                    return await response.json(content_type=None), status
+                    payload = await response.json(content_type=None)
+                    return payload, _answered(payload, status)
                 except (ValueError, RecursionError):  # fmt: skip
                     if status < HTTPStatus.BAD_REQUEST:
                         raise

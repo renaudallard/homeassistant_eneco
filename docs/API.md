@@ -370,7 +370,9 @@ Without a browser:
    `offline_access` asked for: the token grants `openid profile` only.
 
 The API answers 401 without a token. Every answer is wrapped as
-`{"value": {"data": ...}, "statusCode": 200}`.
+`{"value": {"data": ...}, "statusCode": 200}`. The wrapper's status has only
+been seen to repeat the HTTP one; the client takes an error told there under
+an HTTP 200 for an error all the same.
 
 ### `POST /products/get-products/`
 

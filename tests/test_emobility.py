@@ -43,7 +43,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 from yarl import URL
 
-from custom_components.eneco_be.api import EnecoAuthError
+from custom_components.eneco_be.api import EnecoAuthError, EnecoConnectionError
 from custom_components.eneco_be.const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
@@ -838,6 +838,23 @@ async def test_a_sign_in_okta_did_not_authorize_fails(
     assert not any(
         str(url).endswith("/v1/token") for _, url, _, _ in aioclient_mock.mock_calls
     )
+
+
+async def test_a_refusal_under_an_http_200_is_no_change_made(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, session: ClientSession
+) -> None:
+    """The wrapper of every answer has a status of its own."""
+    aioclient_mock.post(
+        f"{API_BASE}/actionschedulers/reimbursement",
+        json={"value": None, "statusCode": 400, "message": "refused"},
+    )
+    Portal().register(aioclient_mock)
+    client = EmobilityClient(session, EMAIL, PASSWORD)
+
+    with pytest.raises(EnecoConnectionError, match="HTTP 400"):
+        await client.async_set_amount(
+            STATION, Decimal("0.52"), dt_util.now(), replace=False
+        )
 
 
 async def test_a_token_refused_signs_in_again_once(
