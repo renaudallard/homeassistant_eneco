@@ -553,7 +553,10 @@ made by hand that morning, and only then the current reimbursement: an amount
 the portal is about to leave is asked for again. A change already waiting is replaced rather than added to. An amount
 outside the bounds the portal states, a reimbursement the portal does not let
 you change, or one on its dynamic tariff or about to switch to it is not
-sent, and the reason shows on the last request sensor.
+sent, and the reason shows on the last request sensor. Such a refusal is
+logged once and looked at again when the portal is next read, not with every
+update of the price; no repair card is raised for it either, as its fix
+could only fail.
 
 The charge station gets a device with:
 

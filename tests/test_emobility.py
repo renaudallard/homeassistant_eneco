@@ -25,6 +25,7 @@
 """Tests for the reimbursement of an e-mobility charge station."""
 
 from collections.abc import AsyncGenerator
+from datetime import timedelta
 from decimal import Decimal
 import re
 from typing import Any
@@ -32,7 +33,10 @@ from typing import Any
 from aiohttp import ClientSession
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
     AiohttpClientMockResponse,
@@ -106,6 +110,8 @@ class Portal:
         self.posted: list[dict[str, Any]] = []
         self.patched: list[dict[str, Any]] = []
         self.sign_ins = 0
+        # The status a change request is answered with, while not 200.
+        self.post_status = 200
 
     def register(self, mocker: AiohttpClientMocker) -> None:
         """Register every call the integration makes."""
@@ -164,6 +170,10 @@ class Portal:
             )
 
         async def post(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+            if self.post_status != 200:
+                return AiohttpClientMockResponse(
+                    method, url, status=self.post_status, text="<html>down</html>"
+                )
             self.posted.append(data)
             # A change for today goes to the history at once, and only later
             # to the station's current amount.
@@ -624,6 +634,49 @@ async def test_a_reimbursement_the_portal_refuses_is_not_sent(
     assert entry.runtime_data.handled == {}
 
 
+async def test_a_refusal_that_stays_is_not_tried_every_hour(
+    hass: HomeAssistant,
+    portal: Portal,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The price sensor writes hourly: one warning, and only the 6 h reads."""
+    portal.can_update = False
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    for hour in range(1, 25):
+        freezer.tick(timedelta(hours=1))
+        async_fire_time_changed(hass)
+        hass.states.async_set(
+            PRICE, "0.515982", {"snapshot_publication": "august 2026", "age": hour}
+        )
+        await hass.async_block_till_done()
+
+    warnings = [
+        record
+        for record in caplog.records
+        if "Could not change the reimbursement" in record.getMessage()
+    ]
+    assert len(warnings) == 1
+    # Set up, then every six hours.
+    assert portal_reads(aioclient_mock) == 5
+    assert portal.posted == []
+
+
+async def test_nothing_is_wrong_when_a_fixed_tariff_is_at_the_price(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """A reimbursement that cannot be changed, and need not be."""
+    portal.can_update = False
+    portal.amount = 0.52
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    assert state_of(hass, LAST_REQUEST).attributes["last_error"] is None
+
+
 async def test_a_refused_password_asks_for_a_new_one(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
@@ -996,7 +1049,7 @@ async def test_a_card_whose_request_fails_stays(
     hass: HomeAssistant, portal: Portal
 ) -> None:
     """The reason is told and the reimbursement is still behind."""
-    portal.maximum = 0.50
+    portal.post_status = 503
     set_price(hass)
     await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: False}))
     issue = card(hass)
@@ -1013,17 +1066,19 @@ async def test_a_card_whose_request_fails_stays(
     assert card(hass) is not None
 
 
-@pytest.mark.parametrize("case", ["automatic", "automatic refused", "held"])
+@pytest.mark.parametrize("case", ["automatic", "automatic refused", "held", "refused"])
 async def test_no_card_when_nothing_is_to_do(
     hass: HomeAssistant, portal: Portal, case: str
 ) -> None:
     """On, it asks by itself, the reason of a refusal on its sensor; off, held."""
     if case == "held":
         portal.amount = 0.52
-    if case == "automatic refused":
+    if case.endswith("refused"):
+        # A card whose fix can only fail is no use.
         portal.maximum = 0.50
     set_price(hass)
-    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: case != "held"}))
+    automatic = case.startswith("automatic")
+    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: automatic}))
     assert card(hass) is None
 
 

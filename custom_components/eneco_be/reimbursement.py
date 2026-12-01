@@ -266,6 +266,23 @@ def held(data: ReimbursementData, amount: Decimal) -> bool:
     return expected(data) == amount
 
 
+def refusal(data: ReimbursementData, amount: Decimal) -> str | None:
+    """Return why the portal would not take an amount, if it would not."""
+    station = data.station
+    if not station.can_update:
+        return "the portal does not let this reimbursement be changed"
+    if station.dynamic:
+        return "the charge station is reimbursed on a dynamic tariff"
+    if data.schedule is not None and data.schedule.dynamic:
+        # Replacing it would undo a choice made on the portal.
+        return "a switch to the dynamic tariff is waiting on the portal"
+    if (station.minimum is not None and amount < station.minimum) or (
+        station.maximum is not None and amount > station.maximum
+    ):
+        return f"{amount} €/kWh is outside what the portal accepts"
+    return None
+
+
 def issue_prefix(entry_id: str) -> str:
     """Return how the ids of an entry's reimbursement cards start."""
     return f"reimbursement_outdated_{entry_id}_"
@@ -383,8 +400,10 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
                             data = await self._async_read()
                     except EnecoAuthError:
                         raise
-                    except EnecoError as err:
-                        _LOGGER.warning("Could not change the reimbursement: %s", err)
+                    except EnecoError:
+                        # Told once where it was found, and kept for the
+                        # last request sensor.
+                        pass
         except EnecoAuthError as err:
             if self.client.refused:
                 raise ConfigEntryAuthFailed(str(err)) from err
@@ -441,25 +460,15 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             if manual:
                 raise EnecoError(proposal.reason or "no price")
             return False
-        station = data.station
-        problem = None
-        if not station.can_update:
-            problem = "the portal does not let this reimbursement be changed"
-        elif station.dynamic:
-            problem = "the charge station is reimbursed on a dynamic tariff"
-        elif data.schedule is not None and data.schedule.dynamic:
-            # Replacing it would undo a choice made on the portal.
-            problem = "a switch to the dynamic tariff is waiting on the portal"
-        elif (station.minimum is not None and amount < station.minimum) or (
-            station.maximum is not None and amount > station.maximum
-        ):
-            problem = f"{amount} €/kWh is outside what the portal accepts"
-        if problem is not None:
-            self._fail(now, problem)
-            raise EnecoError(problem)
         if held(data, amount):
             self._settled(amount)
             return False
+        if (problem := refusal(data, amount)) is not None:
+            # Nothing a later try changes: the amount is not looked at again
+            # until the price asks for another, or the portal is read anew.
+            self._looked = amount
+            self._problem(problem)
+            raise EnecoError(problem)
         try:
             await self.client.async_set_amount(
                 self.station_id,
@@ -502,12 +511,8 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         data = self.data
         if self.automatic or (
             data is not None
-            and (
-                not data.station.can_update
-                or data.station.dynamic
-                or (data.schedule is not None and data.schedule.dynamic)
-                or (amount is not None and held(data, amount))
-            )
+            and amount is not None
+            and (held(data, amount) or refusal(data, amount) is not None)
         ):
             ir.async_delete_issue(self.hass, DOMAIN, current)
             return
@@ -532,7 +537,14 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
     def _fail(self, now: datetime, error: str) -> None:
         """Keep why a request could not be made, and hold the next try."""
         self._failed_at = now
-        self._error = error[:500]
+        self._problem(error)
+
+    def _problem(self, error: str) -> None:
+        """Keep why no request was made, and log it when it is news."""
+        error = error[:500]
+        if error != self._error:
+            _LOGGER.warning("Could not change the reimbursement: %s", error)
+        self._error = error
 
     def _settled(self, amount: Decimal) -> None:
         """Note that the portal has an amount, or was just asked for it."""
