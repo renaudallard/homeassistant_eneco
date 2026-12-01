@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="images/header.png" alt="Eneco Belgium meter readings for Home Assistant" width="720"/>
+  <img src="images/header.png" alt="Eneco Belgium for Home Assistant: meter readings, bills, advance and charge station reimbursement" width="720"/>
 </p>
 
 <p align="center">
