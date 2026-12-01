@@ -243,18 +243,27 @@ class ReimbursementData:
     error: str | None = None
 
 
-def held(data: ReimbursementData, amount: Decimal) -> bool:
-    """Return whether the portal has an amount already.
+def expected(data: ReimbursementData) -> Decimal | None:
+    """Return the amount the portal is at, or on its way to.
 
-    Held is the current amount, the one waiting, or the newest in the
-    history, which is where a change asked for today shows until the
-    portal has processed it.
+    A change waiting for its day comes first. Then one asked for and not
+    processed yet, which only the history shows: its newest entry, when it
+    leaves from the current amount for another. Else the current amount.
+    Taking the current amount while another is on its way would leave the
+    portal to move off the price.
     """
-    return amount in {
-        data.station.amount,
-        data.schedule.amount if data.schedule is not None else None,
-        data.last_change.amount if data.last_change is not None else None,
-    }
+    if data.schedule is not None:
+        return data.schedule.amount
+    current = data.station.amount
+    change = data.last_change
+    if change is not None and change.amount != current and change.previous == current:
+        return change.amount
+    return current
+
+
+def held(data: ReimbursementData, amount: Decimal) -> bool:
+    """Return whether the portal has an amount already, or will without us."""
+    return expected(data) == amount
 
 
 def issue_prefix(entry_id: str) -> str:

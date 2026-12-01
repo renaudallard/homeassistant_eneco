@@ -95,6 +95,8 @@ class TariffChange:
 
     modified_on: str
     amount: Decimal | None
+    # What the reimbursement was when the change was asked for.
+    previous: Decimal | None = None
 
 
 def _amount(value: Any) -> Decimal | None:
@@ -324,6 +326,7 @@ class EmobilityClient:
             TariffChange(
                 modified_on=row["modified_on"],
                 amount=_amount(row.get("new_reimbursement_tariff")),
+                previous=_amount(row.get("old_reimbursement_tariff")),
             )
             for row in rows
             if isinstance(row, dict) and isinstance(row.get("modified_on"), str)

@@ -442,6 +442,50 @@ async def test_nothing_is_asked_for_that_the_portal_has(
     assert entry.runtime_data.handled == {}
 
 
+@pytest.mark.parametrize("where", ["waiting", "processing"])
+async def test_the_price_is_asked_for_when_the_portal_is_leaving_it(
+    hass: HomeAssistant, portal: Portal, where: str
+) -> None:
+    """At 0.52 now, but another amount is on its way: 0.52 is asked for again."""
+    portal.amount = 0.52
+    if where == "waiting":
+        portal.schedule = {
+            "run_date": "2026-08-25T22:00:00.000Z",
+            "reimbursement_amount": 0.60,
+        }
+    else:
+        portal.history.append(
+            {
+                "modified_on": "2026-08-21T18:00:00.000Z",
+                "old_reimbursement_tariff": 0.52,
+                "new_reimbursement_tariff": 0.60,
+            }
+        )
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    sent = portal.patched if where == "waiting" else portal.posted
+    assert [body["reimbursement_amount"] for body in sent] == [0.52]
+
+
+async def test_an_old_history_entry_is_no_change_on_its_way(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The newest entry does not leave from the current amount: it is done."""
+    portal.amount = 0.48
+    portal.history.append(
+        {
+            "modified_on": "2026-08-01T07:00:00.000Z",
+            "old_reimbursement_tariff": 0.44,
+            "new_reimbursement_tariff": 0.52,
+        }
+    )
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
+
+
 async def test_a_change_waiting_is_replaced(
     hass: HomeAssistant, portal: Portal
 ) -> None:
