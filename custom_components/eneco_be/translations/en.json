@@ -109,6 +109,18 @@
           "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
           "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks."
         }
+      },
+      "emobility_reconfigure": {
+        "title": "Change sign in",
+        "description": "Enter the email and password this charge station signs in with on my.eneco-emobility.com. The charge station and the price it follows stay as they are.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The email address of your Eneco eMobility account.",
+          "password": "Accounts protected by two-factor authentication cannot be used."
+        }
       }
     },
     "error": {
@@ -123,7 +135,7 @@
     "abort": {
       "accounts_missing": "This login cannot reach the account of every meter set up on it. Remove those meters first, or sign in with the login they belong to.",
       "already_configured": "This login is already set up. Add its other meters from its entry, with Add meter.",
-      "already_in_progress": "This login is already being set up.",
+      "already_in_progress": "This login or charge station is already being set up.",
       "login_in_use": "Another entry already uses this login.",
       "cannot_connect": "Could not reach the Eneco portal: {error}",
       "meters_configured": "Every meter at this address is already set up.",

@@ -1023,6 +1023,122 @@ async def test_reauth_signs_in_to_the_emobility_portal(
     assert portal.sign_ins > signed_in
 
 
+async def test_reconfigure_changes_the_login_and_keeps_the_station(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """New credentials are taken once they still list the charge station."""
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "emobility_reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "other@work.be", CONF_PASSWORD: "new"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_EMAIL] == "other@work.be"
+    assert entry.data[CONF_STATION] == STATION
+    assert entry.data[CONF_KIND] == KIND_EMOBILITY
+    assert entry.title == "eMobility o•••@w•••.be"
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_reconfigure_refuses_a_login_without_the_station(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Another login's stations are not this entry's."""
+    portal = Portal()
+    listed = [STATION]
+
+    async def products(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+        station = {"id": listed[0], "tariff_details": {"reimbursement_amount": 0.52}}
+        return AiohttpClientMockResponse(
+            method, url, json={"value": {"data": {"chargeStations": [station]}}}
+        )
+
+    aioclient_mock.post(f"{API_BASE}/products/get-products/", side_effect=products)
+    portal.register(aioclient_mock)
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    listed[0] = "ENE9999999"
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "other@work.be", CONF_PASSWORD: "new"}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "station_missing"
+    assert entry.data[CONF_EMAIL] == EMAIL
+
+
+async def test_a_login_with_two_stations_asks_which(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The picker names them, and the one picked is the entry's."""
+    aioclient_mock.post(
+        f"{API_BASE}/products/get-products/",
+        json={
+            "value": {
+                "data": {
+                    "chargeStations": [
+                        {"id": "ENE0000002", "name": "Garage"},
+                        {"id": STATION, "name": "Home"},
+                    ]
+                }
+            }
+        },
+    )
+    Portal().register(aioclient_mock)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "emobility"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
+    )
+    assert result["step_id"] == "station"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION: STATION}
+    )
+    assert result["step_id"] == "reimbursement"
+    (flow,) = hass.config_entries.flow.async_progress()
+    assert flow["context"]["unique_id"] == f"{KIND_EMOBILITY}_{STATION}"
+
+
+@pytest.mark.parametrize(
+    ("status", "error"), [(401, "invalid_auth"), (500, "cannot_connect")]
+)
+async def test_a_sign_in_that_fails_in_the_flow(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, status: int, error: str
+) -> None:
+    """A refused password and an Okta that is down are told apart."""
+    aioclient_mock.post(
+        f"{OKTA_HOST}/api/v1/authn", status=status, json={"errorSummary": "no"}
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "emobility"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "emobility"
+    assert result["errors"] == {"base": error}
+
+
 async def test_options_change_what_is_followed(
     hass: HomeAssistant, portal: Portal
 ) -> None:

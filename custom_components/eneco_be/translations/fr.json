@@ -109,6 +109,18 @@
           "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
           "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
         }
+      },
+      "emobility_reconfigure": {
+        "title": "Modifier la connexion",
+        "description": "Saisissez l'adresse e-mail et le mot de passe avec lesquels cette borne de recharge se connecte à my.eneco-emobility.com. La borne de recharge et le prix qu'elle suit restent inchangés.",
+        "data": {
+          "email": "Adresse e-mail",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "email": "L'adresse e-mail de votre compte Eneco eMobility.",
+          "password": "Les comptes protégés par une authentification à deux facteurs ne peuvent pas être utilisés."
+        }
       }
     },
     "error": {
@@ -123,7 +135,7 @@
     "abort": {
       "accounts_missing": "Cette connexion n'a pas accès au compte de chaque compteur configuré. Supprimez d'abord ces compteurs, ou connectez-vous avec la connexion à laquelle ils appartiennent.",
       "already_configured": "Cette connexion est déjà configurée. Ajoutez-y ses autres compteurs depuis son entrée, avec Ajouter un compteur.",
-      "already_in_progress": "Cette connexion est déjà en cours de configuration.",
+      "already_in_progress": "Cette connexion ou cette borne de recharge est déjà en cours de configuration.",
       "login_in_use": "Une autre entrée utilise déjà cette connexion.",
       "cannot_connect": "Impossible de joindre le portail Eneco : {error}",
       "meters_configured": "Tous les compteurs à cette adresse sont déjà configurés.",

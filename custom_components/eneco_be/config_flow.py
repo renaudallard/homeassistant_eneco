@@ -285,13 +285,20 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
         else:
             known_email = None
         return self.async_show_form(
-            step_id="emobility",
+            # Its own text: reconfiguring picks no station and no price.
+            step_id="emobility_reconfigure" if reconfigure else "emobility",
             data_schema=self.add_suggested_values_to_schema(
                 CREDENTIALS_SCHEMA,
                 {CONF_EMAIL: known_email} if known_email else None,
             ),
             errors=errors,
         )
+
+    async def async_step_emobility_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Take the new credentials of a charge station's login."""
+        return await self.async_step_emobility(user_input)
 
     def _async_reconfigure_emobility(self) -> ConfigFlowResult:
         """Store new credentials, if they still reach the charge station."""

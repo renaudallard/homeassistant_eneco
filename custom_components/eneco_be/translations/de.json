@@ -109,6 +109,18 @@
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
           "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
         }
+      },
+      "emobility_reconfigure": {
+        "title": "Anmeldung ändern",
+        "description": "Geben Sie die E-Mail-Adresse und das Passwort ein, mit denen sich diese Ladestation bei my.eneco-emobility.com anmeldet. Die Ladestation und der Preis, dem sie folgt, bleiben unverändert.",
+        "data": {
+          "email": "E-Mail-Adresse",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "email": "Die E-Mail-Adresse Ihres Eneco eMobility Kontos.",
+          "password": "Konten mit Zwei-Faktor-Authentifizierung können nicht verwendet werden."
+        }
       }
     },
     "error": {
@@ -123,7 +135,7 @@
     "abort": {
       "accounts_missing": "Dieser Login erreicht nicht das Konto jedes eingerichteten Zählers. Entfernen Sie diese Zähler zuerst, oder melden Sie sich mit dem Login an, zu dem sie gehören.",
       "already_configured": "Dieser Login ist bereits eingerichtet. Fügen Sie die weiteren Zähler über seinen Eintrag hinzu, mit Zähler hinzufügen.",
-      "already_in_progress": "Dieser Login wird bereits eingerichtet.",
+      "already_in_progress": "Dieser Login oder diese Ladestation wird bereits eingerichtet.",
       "login_in_use": "Ein anderer Eintrag verwendet diesen Login bereits.",
       "cannot_connect": "Das Eneco Portal war nicht erreichbar: {error}",
       "meters_configured": "Jeder Zähler an dieser Adresse ist bereits eingerichtet.",
