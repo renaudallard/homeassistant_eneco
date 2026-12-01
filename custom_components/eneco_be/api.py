@@ -125,7 +125,7 @@ class EnecoNoAccountError(EnecoAuthError):
     """Signed in, but the login owns no account readings can be sent for."""
 
 
-class _RefusedError(EnecoAuthError):
+class EnecoRefusedError(EnecoAuthError):
     """Okta refused the credentials, which asking again will not change."""
 
 
@@ -321,6 +321,57 @@ def _is_name(value: Any, shape: re.Pattern[str]) -> bool:
     )
 
 
+async def okta_session_token(
+    session: aiohttp.ClientSession, host: str, email: str, password: str
+) -> str:
+    """Exchange credentials for a one shot session token from an Okta org.
+
+    Eneco's energy portal and its e-mobility portal each have an org of
+    their own, and both take the credentials this way.
+    """
+    body = {
+        "username": email,
+        "password": password,
+        "options": {
+            "warnBeforePasswordExpired": False,
+            "multiOptionalFactorEnroll": False,
+        },
+    }
+    try:
+        async with session.post(
+            f"{host}/api/v1/authn",
+            json=body,
+            headers={"Accept": "application/json"},
+            timeout=REQUEST_TIMEOUT,
+        ) as response:
+            payload = await response.json(content_type=None)
+            if response.status in (
+                HTTPStatus.UNAUTHORIZED,
+                HTTPStatus.FORBIDDEN,
+                HTTPStatus.BAD_REQUEST,
+            ):
+                raise EnecoRefusedError(
+                    payload.get("errorSummary", "credentials rejected")
+                    if isinstance(payload, dict)
+                    else "credentials rejected"
+                )
+            response.raise_for_status()
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise EnecoConnectionError(f"Okta sign in failed: {err}") from err
+    except ValueError as err:
+        raise EnecoConnectionError("Okta did not answer with JSON") from err
+
+    status = payload.get("status") if isinstance(payload, dict) else None
+    if status != "SUCCESS":
+        raise EnecoRefusedError(
+            f"Okta requires an interactive sign in (status {status})"
+        )
+    token = payload.get("sessionToken")
+    if not token:
+        raise EnecoAuthError("Okta returned no session token")
+    return str(token)
+
+
 class EnecoClient:
     """Talk to the Eneco Belgium portal on behalf of one account holder.
 
@@ -385,7 +436,7 @@ class EnecoClient:
             raise EnecoAuthError(self._refused)
         try:
             session_token = await self._async_okta_session_token()
-        except _RefusedError as err:
+        except EnecoRefusedError as err:
             self._refused = str(err)
             raise
         authorize_url = await self._async_start_oidc_flow()
@@ -394,48 +445,10 @@ class EnecoClient:
 
     async def _async_okta_session_token(self) -> str:
         """Exchange the credentials for a one shot Okta session token."""
-        body = {
-            "username": self._email,
-            "password": self._password,
-            "options": {
-                "warnBeforePasswordExpired": False,
-                "multiOptionalFactorEnroll": False,
-            },
-        }
-        try:
-            self._check_session()
-            async with self._session.post(
-                f"{OKTA_HOST}/api/v1/authn",
-                json=body,
-                headers={"Accept": "application/json"},
-                timeout=REQUEST_TIMEOUT,
-            ) as response:
-                payload = await response.json(content_type=None)
-                if response.status in (
-                    HTTPStatus.UNAUTHORIZED,
-                    HTTPStatus.FORBIDDEN,
-                    HTTPStatus.BAD_REQUEST,
-                ):
-                    raise _RefusedError(
-                        payload.get("errorSummary", "credentials rejected")
-                        if isinstance(payload, dict)
-                        else "credentials rejected"
-                    )
-                response.raise_for_status()
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise EnecoConnectionError(f"Okta sign in failed: {err}") from err
-        except ValueError as err:
-            raise EnecoConnectionError("Okta did not answer with JSON") from err
-
-        status = payload.get("status") if isinstance(payload, dict) else None
-        if status != "SUCCESS":
-            raise _RefusedError(
-                f"Okta requires an interactive sign in (status {status})"
-            )
-        token = payload.get("sessionToken")
-        if not token:
-            raise EnecoAuthError("Okta returned no session token")
-        return str(token)
+        self._check_session()
+        return await okta_session_token(
+            self._session, OKTA_HOST, self._email, self._password
+        )
 
     async def _async_start_oidc_flow(self) -> str:
         """Ask NextAuth to build the authorize URL and set its flow cookies."""

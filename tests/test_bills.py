@@ -1431,7 +1431,7 @@ async def test_a_refused_sign_in_on_the_bills_asks_for_the_password(
         # The token lapsed: the next call signs in again.
         bills.client._token = None  # noqa: SLF001
         if refused:
-            raise api._RefusedError("Authentication failed")  # noqa: SLF001
+            raise api.EnecoRefusedError("Authentication failed")
         raise EnecoAuthError("the portal returned no access token")
 
     with patch.object(bills.client, "_async_okta_session_token", lapsed):
