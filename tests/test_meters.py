@@ -66,6 +66,7 @@ from .conftest import (
     EAN,
     METER_ID,
     coordinator_of,
+    energy_flow,
     login_entry,
     meter_data,
     mock_discovery,
@@ -240,9 +241,7 @@ async def test_a_meter_of_another_login_is_not_offered(
     taken.add_to_hass(hass)
     hass.config_entries.async_update_entry(taken, unique_id="other@example.com")
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"email": "someone@example.com", "password": "x"}
     )

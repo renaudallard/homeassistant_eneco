@@ -3,6 +3,14 @@
     "step": {
       "user": {
         "title": "Eneco Belgique",
+        "description": "Que voulez-vous configurer ?",
+        "menu_options": {
+          "energy": "Compte énergie : transmettre les relevés, lire les factures",
+          "emobility": "Borne de recharge : aligner son remboursement sur le prix payé"
+        }
+      },
+      "energy": {
+        "title": "Eneco Belgique",
         "description": "Connectez-vous avec le compte que vous utilisez sur eneco.be, puis choisissez le premier compteur. Les autres compteurs s'ajoutent ensuite à la même connexion, avec Ajouter un compteur.",
         "data": {
           "email": "Adresse e-mail",
@@ -66,9 +74,40 @@
       },
       "reauth_confirm": {
         "title": "Se reconnecter",
-        "description": "Eneco n'accepte plus le mot de passe enregistré pour {email}. Si cette adresse n'est plus votre identifiant My Eneco, fermez cette fenêtre et choisissez plutôt Reconfigurer.",
+        "description": "Eneco n'accepte plus le mot de passe enregistré pour {email}. Si cette adresse n'est plus votre identifiant Eneco, fermez cette fenêtre et choisissez plutôt Reconfigurer.",
         "data": {
           "password": "Mot de passe"
+        }
+      },
+      "emobility": {
+        "title": "Eneco eMobility",
+        "description": "Connectez-vous avec le compte que vous utilisez sur my.eneco-emobility.com. Le remboursement de sa borne de recharge suit ensuite le prix d'un capteur de prix de l'électricité, arrondi au cent supérieur.",
+        "data": {
+          "email": "Adresse e-mail",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "email": "L'adresse e-mail de votre compte Eneco eMobility.",
+          "password": "Les comptes protégés par une authentification à deux facteurs ne peuvent pas être utilisés."
+        }
+      },
+      "station": {
+        "title": "Borne de recharge",
+        "description": "Choisissez la borne de recharge dont le remboursement doit être suivi.",
+        "data": {
+          "station": "Borne de recharge"
+        }
+      },
+      "reimbursement": {
+        "title": "Remboursement",
+        "description": "Choisissez le prix que suit le remboursement.",
+        "data": {
+          "price_entity": "Capteur de prix",
+          "auto_reimburse": "Mettre à jour le remboursement chaque mois"
+        },
+        "data_description": {
+          "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
+          "auto_reimburse": "À partir de 06:00 le 1er, dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Désactivé, seul le bouton Demander le remboursement le demande."
         }
       }
     },
@@ -77,7 +116,8 @@
       "sign_in_failed": "Eneco a accepté le mot de passe, mais le portail n'a pas terminé la connexion. Réessayez plus tard.",
       "no_accounts": "Connexion réussie, mais aucun compte Eneco pouvant encoder des relevés n'est lié à ces identifiants.",
       "cannot_connect": "Impossible de joindre le portail Eneco.",
-      "meters_configured": "Tous les compteurs à cette adresse sont déjà configurés."
+      "meters_configured": "Tous les compteurs à cette adresse sont déjà configurés.",
+      "no_stations": "Connexion réussie, mais ces identifiants n'ont aucune borne de recharge."
     },
     "abort": {
       "accounts_missing": "Cette connexion n'a pas accès au compte de chaque compteur configuré. Supprimez d'abord ces compteurs, ou connectez-vous avec la connexion à laquelle ils appartiennent.",
@@ -90,7 +130,9 @@
       "no_meters": "Il n'y a ni compteur électricité ni compteur gaz à cette adresse.",
       "no_registers": "Eneco n'accepte pas de relevés pour ce compteur.",
       "reauth_successful": "Reconnexion réussie.",
-      "reconfigure_successful": "Configuration mise à jour."
+      "reconfigure_successful": "Configuration mise à jour.",
+      "station_missing": "Ces identifiants ne donnent pas accès à la borne de recharge de cette entrée.",
+      "station_configured": "Cette borne de recharge est déjà configurée."
     }
   },
   "config_subentries": {
@@ -169,6 +211,18 @@
           "read_bills": "Ajoute à chaque compteur un capteur Dernière facture annuelle, avec chaque ligne facturée sur la dernière année complète, un capteur Carte tarifaire, un capteur Écart de facture, qui compare l'année à une entrée de prix de l'électricité ou du gaz contrôlant la facture, avec un capteur Facture en désaccord qui signale quand ils divergent, ainsi que les capteurs Acompte mensuel nécessaire et Acompte actuel. Chaque adresse reçoit un appareil Eneco advance avec ces deux capteurs pour tous ses compteurs.",
           "adjust_advance": "Ajoute à l'adresse un capteur Acompte proposé et un bouton Appliquer l'acompte proposé, avec Lire les factures activé. Le bouton fixe sur My Eneco l'acompte de chaque contrat qui change, pour que leur total soit ce dont les compteurs ont besoin ; rien n'est fixé sans lui."
         }
+      },
+      "reimbursement": {
+        "title": "Options",
+        "description": "Choisissez le prix que suit le remboursement.",
+        "data": {
+          "price_entity": "Capteur de prix",
+          "auto_reimburse": "Mettre à jour le remboursement chaque mois"
+        },
+        "data_description": {
+          "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
+          "auto_reimburse": "À partir de 06:00 le 1er, dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Désactivé, seul le bouton Demander le remboursement le demande."
+        }
       }
     }
   },
@@ -184,6 +238,9 @@
       },
       "apply_advance": {
         "name": "Appliquer l'acompte proposé"
+      },
+      "request_reimbursement": {
+        "name": "Demander le remboursement"
       }
     },
     "sensor": {
@@ -220,6 +277,15 @@
       },
       "tariff_card": {
         "name": "Carte tarifaire"
+      },
+      "reimbursement": {
+        "name": "Remboursement"
+      },
+      "proposed_reimbursement": {
+        "name": "Remboursement proposé"
+      },
+      "last_request": {
+        "name": "Dernière demande de remboursement"
       }
     },
     "time": {

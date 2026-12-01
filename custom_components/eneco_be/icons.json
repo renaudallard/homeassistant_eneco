@@ -14,6 +14,9 @@
       },
       "apply_advance": {
         "default": "mdi:cash-check"
+      },
+      "request_reimbursement": {
+        "default": "mdi:cash-refund"
       }
     },
     "sensor": {
@@ -43,6 +46,15 @@
       },
       "tariff_card": {
         "default": "mdi:tag-text-outline"
+      },
+      "reimbursement": {
+        "default": "mdi:ev-station"
+      },
+      "proposed_reimbursement": {
+        "default": "mdi:cash-plus"
+      },
+      "last_request": {
+        "default": "mdi:clock-check-outline"
       }
     },
     "time": {

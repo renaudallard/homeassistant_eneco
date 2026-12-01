@@ -22,11 +22,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Submit electricity and gas meter readings to the Eneco Belgium portal."""
+"""Submit meter readings to Eneco, and follow a charge station's reimbursement."""
 
 from dataclasses import dataclass
 import logging
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
@@ -47,6 +47,13 @@ from .const import CONF_ADDRESS, CONF_READ_BILLS, DOMAIN, SUBENTRY_METER
 from .coordinator import EnecoCoordinator, MeterStore, repair_prefix
 from .entity import address_id
 from .migrate import async_migrate_entries
+from .reimbursement import (
+    EmobilityConfigEntry,
+    async_remove_emobility,
+    async_setup_emobility,
+    async_unload_emobility,
+    is_emobility,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,6 +113,8 @@ def _meter_ids(entry: ConfigEntry) -> list[str]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: EnecoConfigEntry) -> bool:
     """Sign in to the portal once and arm the daily submission of every meter."""
+    if is_emobility(entry):
+        return await async_setup_emobility(hass, cast(EmobilityConfigEntry, entry))
     # A private session: the login lives entirely in NextAuth and Okta cookies,
     # which have no business in the session shared by every integration.
     session = async_create_clientsession(hass)
@@ -233,6 +242,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: EnecoConfigEntry) -> bo
     back from the stored failure counts, so only being disabled or removed
     actually leaves them down.
     """
+    if is_emobility(entry):
+        return await async_unload_emobility(hass, entry)
     for coordinator in entry.runtime_data.coordinators.values():
         coordinator.async_clear_repair()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
@@ -240,6 +251,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: EnecoConfigEntry) -> bo
 
 async def async_remove_entry(hass: HomeAssistant, entry: EnecoConfigEntry) -> None:
     """Drop the stored submission history and bills along with the entry."""
+    if is_emobility(entry):
+        await async_remove_emobility(hass, entry)
+        return
     # Unloading normally takes the cards down first, but an entry removed
     # while it was never loaded has them too, and they are persistent.
     prefix = repair_prefix(entry.entry_id)

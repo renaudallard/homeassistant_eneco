@@ -22,12 +22,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Sensors reporting how the last submission went, and the last bill."""
+"""Sensors: the last submission, the last bill, a charge station's reimbursement."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, override
+from typing import Any, cast, override
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -58,6 +58,8 @@ from .entity import (
     numbered_addresses,
     remove_entities,
 )
+from .reimbursement import EmobilityConfigEntry, is_emobility
+from .reimbursement_entity import reimbursement_sensors
 
 STATUS_PENDING = "pending"
 STATUS_SUCCESS = "success"
@@ -160,6 +162,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the sensors of every meter, the bill ones only if asked for."""
+    if is_emobility(entry):
+        station = cast(EmobilityConfigEntry, entry).runtime_data
+        async_add_entities(reimbursement_sensors(station))
+        return
     bills = entry.runtime_data.bills
     for subentry_id, coordinator in entry.runtime_data.coordinators.items():
         entities: list[SensorEntity] = [

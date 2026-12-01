@@ -22,9 +22,9 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Buttons: submit the meter readings now, and set the proposed advances."""
+"""Buttons: submit readings now, set the proposed advances, ask for a reimbursement."""
 
-from typing import override
+from typing import cast, override
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.core import HomeAssistant
@@ -38,6 +38,8 @@ from .bills import BillCoordinator
 from .const import CONF_ADJUST_ADVANCE, CONF_EAN
 from .coordinator import EnecoCoordinator
 from .entity import EnecoEntity, address_device, numbered_addresses, remove_entities
+from .reimbursement import EmobilityConfigEntry, is_emobility
+from .reimbursement_entity import RequestReimbursementButton
 
 DESCRIPTION = ButtonEntityDescription(key="submit", translation_key="submit")
 APPLY_ADVANCE = "apply_advance"
@@ -49,6 +51,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up a submit button for every meter, and the advance button if asked."""
+    if is_emobility(entry):
+        station = cast(EmobilityConfigEntry, entry).runtime_data
+        async_add_entities([RequestReimbursementButton(station)])
+        return
     for subentry_id, coordinator in entry.runtime_data.coordinators.items():
         async_add_entities(
             [EnecoSubmitButton(coordinator)], config_subentry_id=subentry_id

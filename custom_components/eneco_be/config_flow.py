@@ -26,7 +26,8 @@
 
 An entry is a login. Each meter it submits readings for is a subentry: the
 first one is picked while setting the login up, and every other one is added
-to it afterwards, without signing in again.
+to it afterwards, without signing in again. An entry can instead be a login
+on the e-mobility portal and one charge station, with no meters.
 """
 
 from collections.abc import Mapping
@@ -48,7 +49,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import (
@@ -62,14 +63,22 @@ from .const import (
     CONF_ACCOUNT,
     CONF_ADDRESS,
     CONF_ADJUST_ADVANCE,
+    CONF_AUTO_REIMBURSE,
     CONF_EAN,
     CONF_ENERGY_TYPE,
+    CONF_KIND,
+    CONF_PRICE_ENTITY,
     CONF_READ_BILLS,
+    CONF_STATION,
     DOMAIN,
+    KIND_EMOBILITY,
+    PRICE_DOMAIN,
     SUBENTRY_METER,
 )
+from .emobility_api import ChargeStation, EmobilityClient
 from .meter_flow import MeterSteps
 from .migrate import VERSION, login_id, login_title, meter_title
+from .reimbursement import is_emobility
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,7 +88,7 @@ def _new_session(hass: HomeAssistant) -> ClientSession:
     return async_create_clientsession(hass, auto_cleanup=False)
 
 
-def _sign_in_error(client: EnecoClient) -> str:
+def _sign_in_error(client: EnecoClient | EmobilityClient) -> str:
     """Return the form error for a sign in that failed.
 
     Only a refusal is the password. Anything failing once Okta took it is
@@ -88,6 +97,28 @@ def _sign_in_error(client: EnecoClient) -> str:
     """
     return "invalid_auth" if client.refused else "sign_in_failed"
 
+
+def _emobility_title(email: str) -> str:
+    """Return the title of an e-mobility entry, without the address in it."""
+    return f"eMobility {login_title(email)}"
+
+
+def _price_sensor(hass: HomeAssistant) -> str | None:
+    """Return the price sensor of an electricity price entry, if there is one."""
+    for item in er.async_get(hass).entities.values():
+        if item.platform == PRICE_DOMAIN and item.translation_key == "current_price":
+            return item.entity_id
+    return None
+
+
+REIMBURSEMENT_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PRICE_ENTITY): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="sensor")
+        ),
+        vol.Required(CONF_AUTO_REIMBURSE, default=True): selector.BooleanSelector(),
+    }
+)
 
 CREDENTIALS_SCHEMA = vol.Schema(
     {
@@ -111,9 +142,19 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
         self._accounts = []
         self._credentials: dict[str, Any] = {}
         self._session: ClientSession | None = None
+        self._stations: list[ChargeStation] = []
+        self._station = ""
 
     @override
     async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask what to set up: an energy login, or a charge station."""
+        return self.async_show_menu(
+            step_id="user", menu_options=["energy", "emobility"]
+        )
+
+    async def async_step_energy(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the portal credentials and sign in."""
@@ -172,12 +213,125 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             # Its own text: reconfiguring picks no meter.
-            step_id="reconfigure" if self.source == SOURCE_RECONFIGURE else "user",
+            step_id="reconfigure" if self.source == SOURCE_RECONFIGURE else "energy",
             data_schema=self.add_suggested_values_to_schema(
                 CREDENTIALS_SCHEMA,
                 {CONF_EMAIL: known_email} if known_email else None,
             ),
             errors=errors,
+        )
+
+    async def async_step_emobility(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Sign in to the e-mobility portal and read the charge stations."""
+        errors: dict[str, str] = {}
+        reconfigure = self.source == SOURCE_RECONFIGURE
+
+        if user_input is not None:
+            session = _new_session(self.hass)
+            client = EmobilityClient(
+                session, user_input[CONF_EMAIL], user_input[CONF_PASSWORD]
+            )
+            try:
+                await client.async_login()
+                stations = await client.async_get_stations()
+            except EnecoAuthError as err:
+                _LOGGER.debug("E-mobility sign in refused: %s", err)
+                errors["base"] = _sign_in_error(client)
+            except EnecoConnectionError as err:
+                _LOGGER.debug("E-mobility portal unreachable: %s", err)
+                errors["base"] = "cannot_connect"
+            else:
+                if stations:
+                    self._credentials = user_input
+                    self._stations = stations
+                    if reconfigure:
+                        return self._async_reconfigure_emobility()
+                    return await self.async_step_station()
+                errors["base"] = "no_stations"
+            finally:
+                # Only used to list the charge stations; setup signs in again.
+                session.detach()
+
+        if user_input is not None:
+            known_email = user_input[CONF_EMAIL]
+        elif reconfigure:
+            known_email = self._get_reconfigure_entry().data[CONF_EMAIL]
+        else:
+            known_email = None
+        return self.async_show_form(
+            step_id="emobility",
+            data_schema=self.add_suggested_values_to_schema(
+                CREDENTIALS_SCHEMA,
+                {CONF_EMAIL: known_email} if known_email else None,
+            ),
+            errors=errors,
+        )
+
+    def _async_reconfigure_emobility(self) -> ConfigFlowResult:
+        """Store new credentials, if they still reach the charge station."""
+        entry = self._get_reconfigure_entry()
+        station = entry.data[CONF_STATION]
+        if all(s.identifier != station for s in self._stations):
+            return self.async_abort(reason="station_missing")
+        email = self._credentials[CONF_EMAIL]
+        renamed = (
+            {"title": _emobility_title(email)}
+            if login_id(email) != login_id(entry.data[CONF_EMAIL])
+            else {}
+        )
+        return self._async_update_and_finish(
+            entry, data={**entry.data, **self._credentials}, **renamed
+        )
+
+    async def async_step_station(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick the charge station, unless the login has only one."""
+        if user_input is None and len(self._stations) == 1:
+            user_input = {CONF_STATION: self._stations[0].identifier}
+        if user_input is not None:
+            self._station = user_input[CONF_STATION]
+            await self.async_set_unique_id(f"{KIND_EMOBILITY}_{self._station}")
+            self._abort_if_unique_id_configured(error="station_configured")
+            return await self.async_step_reimbursement()
+        options = [
+            selector.SelectOptionDict(value=station.identifier, label=station.name)
+            for station in self._stations
+        ]
+        return self.async_show_form(
+            step_id="station",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_STATION): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=options)
+                    )
+                }
+            ),
+        )
+
+    async def async_step_reimbursement(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the price to follow, and create the entry."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=_emobility_title(self._credentials[CONF_EMAIL]),
+                data={
+                    **self._credentials,
+                    CONF_KIND: KIND_EMOBILITY,
+                    CONF_STATION: self._station,
+                },
+                options=user_input,
+            )
+        suggested = _price_sensor(self.hass)
+        return self.async_show_form(
+            step_id="reimbursement",
+            data_schema=self.add_suggested_values_to_schema(
+                REIMBURSEMENT_SCHEMA,
+                {CONF_PRICE_ENTITY: suggested} if suggested else None,
+            ),
         )
 
     @override
@@ -251,7 +405,9 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the credentials the login signs in with."""
-        return await self.async_step_user(user_input)
+        if is_emobility(self._get_reconfigure_entry()):
+            return await self.async_step_emobility(user_input)
+        return await self.async_step_energy(user_input)
 
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
@@ -268,9 +424,9 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             session = _new_session(self.hass)
-            client = EnecoClient(
-                session, entry.data[CONF_EMAIL], user_input[CONF_PASSWORD]
-            )
+            client: EnecoClient | EmobilityClient = (
+                EmobilityClient if is_emobility(entry) else EnecoClient
+            )(session, entry.data[CONF_EMAIL], user_input[CONF_PASSWORD])
             try:
                 await client.async_login()
             except EnecoAuthError:
@@ -322,6 +478,8 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the subentries a login can have: its meters."""
+        if is_emobility(config_entry):
+            return {}
         return {SUBENTRY_METER: MeterSubentryFlow}
 
     @staticmethod
@@ -409,17 +567,32 @@ OPTIONS_SCHEMA = vol.Schema(
 
 
 class EnecoOptionsFlow(OptionsFlow):
-    """Turn the reading of bills on or off for every meter of the login."""
+    """Turn the reading of bills on or off, or set what a charge station follows."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the options, and store them as they are submitted."""
+        if is_emobility(self.config_entry):
+            return await self.async_step_reimbursement()
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA, self.config_entry.options
+            ),
+        )
+
+    async def async_step_reimbursement(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the price followed, or whether it is asked for on its own."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="reimbursement",
+            data_schema=self.add_suggested_values_to_schema(
+                REIMBURSEMENT_SCHEMA, self.config_entry.options
             ),
         )

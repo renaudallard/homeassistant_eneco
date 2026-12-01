@@ -36,9 +36,7 @@ from custom_components.eneco_be.const import (
     CONF_REGISTERS,
     CONF_SOURCES,
     CONF_SUBMIT_TIME,
-    DOMAIN,
 )
-from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     CONF_EMAIL,
@@ -55,6 +53,7 @@ from .conftest import (
     EMAIL,
     PASSWORD,
     coordinator_of,
+    energy_flow,
     login_entry,
     mock_discovery,
     mock_login,
@@ -112,9 +111,7 @@ async def test_a_gas_meter_can_be_configured(
     """Gas uses the same endpoints, so it is offered like any other meter."""
     mock_gas(aioclient_mock)
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     )

@@ -50,6 +50,7 @@ from .const import (
     CONF_ADDRESS,
     CONF_EAN,
     CONF_ENERGY_TYPE,
+    CONF_KIND,
     CONF_REGISTERS,
     CONF_SOURCES,
     CONF_SUBMIT_TIME,
@@ -132,10 +133,11 @@ async def async_migrate_entries(hass: HomeAssistant) -> None:
     if not any(entry.version < VERSION for entry in entries):
         return
 
+    # An e-mobility login is no home for meters, whatever its email.
     parents: dict[tuple[str, bool], ConfigEntry] = {
         (login_id(entry.data[CONF_EMAIL]), entry.disabled_by is not None): entry
         for entry in entries
-        if entry.version == VERSION
+        if entry.version == VERSION and CONF_KIND not in entry.data
     }
     states: dict[str, dict[str, dict[str, Any]]] = {}
     old_stores: list[Store[dict[str, Any]]] = []

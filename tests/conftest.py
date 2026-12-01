@@ -45,9 +45,15 @@ from custom_components.eneco_be.const import (
     SUBENTRY_METER,
 )
 from custom_components.eneco_be.coordinator import EnecoCoordinator
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntry,
+    ConfigFlowResult,
+    ConfigSubentry,
+)
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 
 ACCOUNT = "1234567890"
 ADDRESS = "a" * 64
@@ -88,6 +94,17 @@ def _fixed_clock(freezer: FrozenDateTimeFactory) -> None:
     otherwise behave differently from one run at lunchtime.
     """
     freezer.move_to("2026-08-21T19:00:00+00:00")
+
+
+async def energy_flow(hass: HomeAssistant) -> ConfigFlowResult:
+    """Start the config flow and pick an energy login from its menu."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "energy"}
+    )
 
 
 def dashboard_page(accounts: list[dict[str, str]]) -> str:

@@ -337,3 +337,85 @@ TVA incl.`. The shares add up to the invoice's `dueAmount`, which
 that total: it is what is left to pay once a refund due is taken off, -0,85
 on an advance of 233,24 sent with a refund of 234,09. Only French ones have
 been read.
+
+## eMobility portal
+
+Read from the production bundle of `https://my.eneco-emobility.com` on
+2026-12-01 (`/edriver-portal/assets/index-*.js` and its lazy chunks, no source
+maps), then confirmed against a live account the same day by reading only; the
+change request was not sent from here then.
+
+| Purpose | Host |
+| --- | --- |
+| Single page application | `https://my.eneco-emobility.com` (`/edriver-portal/` for drivers) |
+| Okta (Identity Engine org) | `https://login.eneco-emobility.com` |
+| REST API | `https://connect.eneco-emobility.com/cpm/v1` |
+
+### Sign in
+
+The application signs in with `signInWithRedirect` and PKCE, authorization
+server `https://login.eneco-emobility.com/oauth2/aus30zl81miC6ew6n417`,
+`client_id` `0oa32et3kytG1xJmp417`, `redirect_uri`
+`https://my.eneco-emobility.com/login`, scopes `openid profile offline_access`.
+Without a browser:
+
+1. `POST /api/v1/authn` with the username and password gives `SUCCESS` and a
+   `sessionToken`, as on the energy org; a wrong password is a 401.
+2. `GET /oauth2/<server>/v1/authorize` with `response_type=code`,
+   `response_mode=query`, `prompt=none`, the PKCE challenge, a state and the
+   `sessionToken` answers 302 to the `redirect_uri` with `code` and `state`.
+3. `POST /oauth2/<server>/v1/token` with `grant_type=authorization_code`, the
+   code, the verifier and the `client_id` (a public client, no secret) gives a
+   bearer token for 3600 s. No refresh token comes with it, even with
+   `offline_access` asked for: the token grants `openid profile` only.
+
+The API answers 401 without a token. Every answer is wrapped as
+`{"value": {"data": ...}, "statusCode": 200}`.
+
+### `POST /products/get-products/`
+
+Body `{"identityType": "contact"}`. `data.chargeStations[]` carries `id`
+(`ENE...`), `name` and `tariff_details`:
+
+| Field | Meaning |
+| --- | --- |
+| `reimbursement_amount` | Euro per kWh reimbursed now |
+| `reimbursement_tariff` | Its code, `RP044` for 0.44; a `B` second letter means VAT excluded, a code with `CREG` the regulator's rate |
+| `reimbursement_tariff_can_be_updated` | Whether the driver may change it |
+| `min_tariff`, `max_tariff` | Bounds the form enforces (0.10 and 0.99 seen) |
+| `is_dynamic`, `has_dynamic` | Reimbursed on the dynamic tariff, or allowed to be |
+
+### `GET /actionschedulers/reimbursement/{chargeStationId}`
+
+The change waiting for its day: `run_date`, `reimbursement_amount`,
+`set_dynamic`, `procurement_fee`, all null when none waits. The page also takes
+a 404 as none.
+
+### `POST /actionschedulers/reimbursement`
+
+What the page's *edit* form sends for a fixed amount:
+
+```json
+{
+  "charge_station_id": "ENE...",
+  "run_date": "2026-11-30T23:00:00.000Z",
+  "reimbursement_amount": 0.52,
+  "set_dynamic": false
+}
+```
+
+`run_date` is the midnight of the chosen day in the browser's zone, printed in
+UTC by `toISOString()`. The earliest day the form offers is today. While a
+change waits the page sends the same fields without `charge_station_id` as
+`PATCH /actionschedulers/reimbursement/{chargeStationId}` instead, and it takes
+a 400 on the POST whose error says "already has a running scheduler" the same
+way (*unverified*: read from the page, not seen).
+
+A change dated today is shown as *processing*: `reimbursement_amount` keeps the
+old figure for hours, nothing is listed as waiting, and only the history has it.
+
+### `GET /chargestation/reimbursementtariffaudithistory/{chargeStationId}`
+
+`data.data[]` with `modified_on` (ISO, UTC), `old_reimbursement_tariff`,
+`new_reimbursement_tariff` and `modified_by`. A change appears here as soon as it
+is asked for.

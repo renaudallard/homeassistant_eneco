@@ -79,7 +79,6 @@ from custom_components.eneco_be.sensor import EnecoSensor
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
-    SOURCE_USER,
     ConfigEntryDisabler,
     ConfigEntryState,
 )
@@ -110,6 +109,7 @@ from .conftest import (
     METER_NUMBER,
     PASSWORD,
     coordinator_of,
+    energy_flow,
     legacy_entry,
     login_entry,
     mock_discovery,
@@ -759,9 +759,7 @@ async def test_a_register_eneco_has_never_shown_us_is_dropped(
         ],
     )
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     )

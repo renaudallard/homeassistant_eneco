@@ -54,6 +54,18 @@ LAST_BILL: Final = "last_bill"
 # price integration checking it prices.
 BILL_DISAGREES: Final = "bill_disagrees"
 
+# What an entry is: an energy login, which has no kind, or a login on the
+# e-mobility portal and one charge station of it.
+CONF_KIND: Final = "kind"
+KIND_EMOBILITY: Final = "emobility"
+CONF_STATION: Final = "station"
+# Options of an e-mobility entry: the sensor whose price is reimbursed, and
+# whether it is asked for each month without a press of the button.
+CONF_PRICE_ENTITY: Final = "price_entity"
+CONF_AUTO_REIMBURSE: Final = "auto_reimburse"
+# The electricity price integration, whose price sensors are followed.
+PRICE_DOMAIN: Final = "be_electricity_prices"
+
 ELECTRICITY: Final = "Electricity"
 GAS: Final = "Gas"
 

@@ -67,6 +67,7 @@ from .conftest import (
     REGISTERS,
     SOURCES,
     coordinator_of,
+    energy_flow,
     login_entry,
     meter_of,
     mock_discovery,
@@ -102,11 +103,9 @@ async def reconfigure_meter(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
 
 async def test_full_flow(hass: HomeAssistant, mock_portal: AiohttpClientMocker) -> None:
     """A single account, address and meter needs only two forms."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "energy"
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
@@ -162,9 +161,7 @@ async def test_pickers_shown_when_ambiguous(
         ],
     )
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
     )
@@ -214,14 +211,12 @@ async def test_login_failures(
         "https://login.eneco.be/api/v1/authn", status=status, json=payload
     )
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "energy"
     assert result["errors"] == {"base": expected}
 
 
@@ -249,9 +244,7 @@ async def test_retry_after_wrong_password(
     )
     mock_discovery(aioclient_mock)
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: "wrong"}
     )
@@ -275,9 +268,7 @@ async def test_no_meters(
     )
     mock_discovery(aioclient_mock, points=[{"ean": "5414", "type": "Unknown"}])
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
     )
@@ -462,9 +453,7 @@ async def test_a_login_already_set_up_is_refused_before_signing_in(
     """Its other meters belong on the entry it has, under Add meter."""
     config_entry.add_to_hass(hass)
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL.upper(), CONF_PASSWORD: PASSWORD}
     )
@@ -485,9 +474,7 @@ async def test_a_login_with_no_account(
     """
     mock_login(aioclient_mock, accounts=[])
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     )
@@ -504,17 +491,13 @@ async def test_a_second_flow_for_the_same_login(
     The reason it aborts with had no text anywhere, so the dialog had nothing
     to show but the bare already_in_progress.
     """
-    first = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    first = await energy_flow(hass)
     first = await hass.config_entries.flow.async_configure(
         first["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     )
     assert first["step_id"] == "sources"
 
-    second = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    second = await energy_flow(hass)
     second = await hass.config_entries.flow.async_configure(
         second["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     )
@@ -583,9 +566,7 @@ async def test_a_first_setup_is_offered_a_time_from_the_window(
     """
     offered = set()
     for _ in range(8):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await energy_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
         )
@@ -657,9 +638,7 @@ async def test_a_sign_in_failing_past_the_password_says_so(
         accounts=[{"crmAccountNumber": ACCOUNT, "alias": "Home", "role": "owner"}],
     )
     if source == SOURCE_USER:
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await energy_flow(hass)
         user_input: dict[str, Any] = CREDENTIALS
     else:
         config_entry.add_to_hass(hass)
@@ -687,9 +666,7 @@ async def test_a_dashboard_that_does_not_render_is_no_account_missing(
         aioclient_mock,
         accounts=[{"crmAccountNumber": ACCOUNT, "alias": "Home", "role": "owner"}],
     )
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
     )
@@ -738,9 +715,7 @@ async def test_a_sign_in_again_for_the_dashboard_says_what_failed(
         "https://eneco.be/fr/my-eneco/dashboard/", text="<html>maintenance</html>"
     )
     mock_login(aioclient_mock, accounts=[])
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await energy_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], CREDENTIALS
     )

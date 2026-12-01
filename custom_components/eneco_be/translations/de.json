@@ -3,6 +3,14 @@
     "step": {
       "user": {
         "title": "Eneco Belgien",
+        "description": "Was möchten Sie einrichten?",
+        "menu_options": {
+          "energy": "Energiekonto: Zählerstände übermitteln, Rechnungen lesen",
+          "emobility": "Ladestation: die Erstattung beim bezahlten Preis halten"
+        }
+      },
+      "energy": {
+        "title": "Eneco Belgien",
         "description": "Melden Sie sich mit dem Konto an, das Sie auf eneco.be verwenden, und wählen Sie dann den ersten Zähler. Die weiteren Zähler fügen Sie danach demselben Login hinzu, mit Zähler hinzufügen.",
         "data": {
           "email": "E-Mail-Adresse",
@@ -66,9 +74,40 @@
       },
       "reauth_confirm": {
         "title": "Erneut anmelden",
-        "description": "Eneco akzeptiert das gespeicherte Passwort für {email} nicht mehr. Ist diese Adresse nicht mehr Ihr My Eneco Login, schließen Sie dies und wählen Sie stattdessen Neu konfigurieren.",
+        "description": "Eneco akzeptiert das gespeicherte Passwort für {email} nicht mehr. Ist diese Adresse nicht mehr Ihr Eneco Login, schließen Sie dies und wählen Sie stattdessen Neu konfigurieren.",
         "data": {
           "password": "Passwort"
+        }
+      },
+      "emobility": {
+        "title": "Eneco eMobility",
+        "description": "Melden Sie sich mit dem Konto an, das Sie auf my.eneco-emobility.com verwenden. Die Erstattung der Ladestation folgt dann dem Preis eines Strompreissensors, auf den Cent aufgerundet.",
+        "data": {
+          "email": "E-Mail-Adresse",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "email": "Die E-Mail-Adresse Ihres Eneco eMobility Kontos.",
+          "password": "Konten mit Zwei-Faktor-Authentifizierung können nicht verwendet werden."
+        }
+      },
+      "station": {
+        "title": "Ladestation",
+        "description": "Wählen Sie die Ladestation, deren Erstattung verfolgt werden soll.",
+        "data": {
+          "station": "Ladestation"
+        }
+      },
+      "reimbursement": {
+        "title": "Erstattung",
+        "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
+        "data": {
+          "price_entity": "Preissensor",
+          "auto_reimburse": "Erstattung jeden Monat aktualisieren"
+        },
+        "data_description": {
+          "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
+          "auto_reimburse": "Ab 06:00 am 1., sobald der Sensor den Preis des Monats hat, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
         }
       }
     },
@@ -77,7 +116,8 @@
       "sign_in_failed": "Eneco hat das Passwort angenommen, aber das Portal hat die Anmeldung nicht abgeschlossen. Versuchen Sie es später erneut.",
       "no_accounts": "Anmeldung erfolgreich, aber zu diesen Zugangsdaten gehört kein Eneco Konto, für das Zählerstände eingereicht werden können.",
       "cannot_connect": "Das Eneco Portal war nicht erreichbar.",
-      "meters_configured": "Jeder Zähler an dieser Adresse ist bereits eingerichtet."
+      "meters_configured": "Jeder Zähler an dieser Adresse ist bereits eingerichtet.",
+      "no_stations": "Anmeldung erfolgreich, aber zu diesem Login gehört keine Ladestation."
     },
     "abort": {
       "accounts_missing": "Dieser Login erreicht nicht das Konto jedes eingerichteten Zählers. Entfernen Sie diese Zähler zuerst, oder melden Sie sich mit dem Login an, zu dem sie gehören.",
@@ -90,7 +130,9 @@
       "no_meters": "An dieser Adresse gibt es weder einen Strom- noch einen Gaszähler.",
       "no_registers": "Eneco nimmt für diesen Zähler keine Zählerstände entgegen.",
       "reauth_successful": "Erneut angemeldet.",
-      "reconfigure_successful": "Konfiguration aktualisiert."
+      "reconfigure_successful": "Konfiguration aktualisiert.",
+      "station_missing": "Dieser Login erreicht die Ladestation dieses Eintrags nicht.",
+      "station_configured": "Diese Ladestation ist bereits eingerichtet."
     }
   },
   "config_subentries": {
@@ -169,6 +211,18 @@
           "read_bills": "Fügt jedem Zähler einen Sensor Letzte Jahresrechnung mit jeder über das letzte volle Jahr abgerechneten Zeile, einen Sensor Tarifkarte, einen Sensor Rechnungsabweichung, der das Jahr mit einem Strom- oder Gaspreis-Eintrag vergleicht, der die Rechnung prüft, mit einem Sensor Rechnung weicht ab, der meldet, wenn beide auseinandergehen, sowie die Sensoren Benötigter monatlicher Abschlag und Aktueller Abschlag hinzu. Jede Adresse erhält ein Gerät Eneco advance mit denselben beiden für alle ihre Zähler zusammen.",
           "adjust_advance": "Fügt der Adresse einen Sensor Vorgeschlagener Abschlag und eine Schaltfläche Vorgeschlagenen Abschlag anwenden hinzu, wenn Rechnungen lesen aktiv ist. Die Schaltfläche setzt auf My Eneco den Abschlag jedes Vertrags, der sich ändert, sodass ihre Summe dem Bedarf der Zähler entspricht; ohne sie wird nichts gesetzt."
         }
+      },
+      "reimbursement": {
+        "title": "Optionen",
+        "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
+        "data": {
+          "price_entity": "Preissensor",
+          "auto_reimburse": "Erstattung jeden Monat aktualisieren"
+        },
+        "data_description": {
+          "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
+          "auto_reimburse": "Ab 06:00 am 1., sobald der Sensor den Preis des Monats hat, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
+        }
       }
     }
   },
@@ -184,6 +238,9 @@
       },
       "apply_advance": {
         "name": "Vorgeschlagenen Abschlag anwenden"
+      },
+      "request_reimbursement": {
+        "name": "Erstattung beantragen"
       }
     },
     "sensor": {
@@ -220,6 +277,15 @@
       },
       "tariff_card": {
         "name": "Tarifkarte"
+      },
+      "reimbursement": {
+        "name": "Erstattung"
+      },
+      "proposed_reimbursement": {
+        "name": "Vorgeschlagene Erstattung"
+      },
+      "last_request": {
+        "name": "Letzte Erstattungsanfrage"
       }
     },
     "time": {

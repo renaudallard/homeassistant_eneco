@@ -43,6 +43,10 @@ Home Assistant, doing that by hand every day is pointless work. This integration
 reads the index of each register from the sensors you choose and posts them to
 the portal at a time you pick.
 
+It can also keep the reimbursement of an Eneco eMobility charge station at the
+price you pay for electricity, once a month: see
+[Charge station reimbursement](#charge-station-reimbursement).
+
 Requires Home Assistant **2026.8** or newer.
 
 ## What it does
@@ -94,7 +98,10 @@ one into a `custom_components/eneco_be` you make yourself.
 
 ## Setup
 
-*Settings > Devices & services > Add integration > Eneco Belgium*.
+*Settings > Devices & services > Add integration > Eneco Belgium*, then
+choose *Energy account* for meter readings and bills, or *Charge station* for
+the [reimbursement](#charge-station-reimbursement) of an eMobility charge
+station.
 
 1. **Credentials.** The email and password of your My Eneco account.
 2. **Account, address, meter.** Only asked when you have more than one; the
@@ -493,6 +500,59 @@ Turning this option off removes the proposed advance sensor and the button;
 turning *Read bills* off removes every bill and advance sensor and what was
 read.
 
+## Charge station reimbursement
+
+If Eneco eMobility reimburses the charging of a company car at home, the
+amount per kWh is set by hand on the reimbursement page of
+my.eneco-emobility.com, and it should follow the price of your electricity. Choose *Charge station* when adding the integration to have
+it done once a month.
+
+1. **Credentials.** The email and password of your eMobility account, which is
+   not the My Eneco one.
+2. **Charge station.** Only asked when the login has more than one.
+3. **Reimbursement.** The price sensor to follow, offered as the *Current
+   price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
+   entry when there is one, and whether to update the reimbursement every month.
+
+The entry has no meters and needs no energy login. Its price is the sensor's,
+VAT included, **rounded up to the cent**: 0.512 €/kWh is asked for as 0.52. On
+a meter billed on day and night prices, where Belgian Electricity Prices has
+*Peak price (day)* and *Offpeak price (night)* sensors next to the current
+price, the mean of those two is used instead, rounded up the same way: the
+current price switches between them through the day. If one of the two has no
+price, nothing is asked for until it has one.
+
+From 06:00 on the 1st of each month, as soon as the sensor has the new
+month's price, that price is asked for from the same day on, the way the
+portal's own form does it. A sensor that names the month of its price, as
+Belgian Electricity Prices does in its `snapshot_publication` attribute, must
+name the current month and not say its card is stale, so last month's price
+is never sent; the request waits for the new card however late it comes. Each
+month is handled once, and a restart does not send it again. Nothing is sent
+when the portal already has the amount: as the current reimbursement, as a
+change waiting for its day, or as the newest change in its history, which is
+where a change made by hand that morning shows until the portal has processed
+it. A change already waiting is replaced rather than added to. An amount
+outside the bounds the portal states, a reimbursement the portal does not let
+you change, or one on its dynamic tariff is not sent, and the reason shows on
+the last request sensor.
+
+The charge station gets a device with:
+
+| Entity | Purpose |
+| --- | --- |
+| `sensor.*_reimbursement` | The reimbursement per kWh the portal holds now, with any change waiting, the last change and the bounds as attributes |
+| `sensor.*_proposed_reimbursement` | The price rounded up, once it is the current month's, with the reason as an attribute when there is none |
+| `sensor.*_last_reimbursement_request` | When a reimbursement was last asked for, the amount, the month handled and the last error |
+| `button.*_request_reimbursement` | Ask for the proposed reimbursement now, whatever the month |
+
+The portal is read every six hours. With *Update the reimbursement every
+month* switched off in the options, nothing is sent until the button is
+pressed. A press that cannot ask, because the price is not the month's yet or
+the portal refuses it, fails the service call with the reason. The options
+also change the price sensor followed, and *Reconfigure* the credentials, as
+long as the new login still has the charge station.
+
 ## Upgrading from 0.3 or earlier
 
 Until 0.3.2 every meter was an entry of its own, signing in on its own. The
@@ -526,6 +586,10 @@ back to an older release, so take a backup first if you might want to.
   reaches the form only after *Change sources*.
 - Your credentials are stored in the Home Assistant configuration, like every
   other cloud integration.
+- **The charge station's day and night prices are only found on Belgian
+  Electricity Prices.** Another price sensor is taken as it is, so on a day and
+  night meter it has to hold the price to reimburse itself, such as a template
+  sensor with the mean.
 - **A submission time between 02:00 and 03:00 is affected by daylight saving.**
   On the spring forward night that hour does not exist, so the trigger does not
   fire; the reading is caught up the next time Home Assistant starts, and
@@ -558,6 +622,12 @@ time rather than storing it means a replaced meter is picked up by itself.
 With *Read bills* on, the invoice list and the contract's product come from the
 same REST API, and the bill itself from the website route that serves it to a
 signed in browser. The text of the PDF is read with pypdf.
+
+The eMobility portal has an Okta org of its own. The same password exchange
+gives a session token there, which Okta trades for an authorization code sent
+back to the portal (with PKCE), and the code for an access token. The token
+lasts an hour and comes with no refresh token, so the entry signs in again when
+the API refuses it.
 
 ## Development
 

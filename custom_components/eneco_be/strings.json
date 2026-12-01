@@ -3,6 +3,14 @@
     "step": {
       "user": {
         "title": "Eneco Belgium",
+        "description": "What do you want to set up?",
+        "menu_options": {
+          "energy": "Energy account: submit meter readings, read bills",
+          "emobility": "Charge station: keep its reimbursement at the price paid"
+        }
+      },
+      "energy": {
+        "title": "Eneco Belgium",
         "description": "Sign in with the account you use on eneco.be, then pick the first meter. Its other meters are added to the same login afterwards, with Add meter.",
         "data": {
           "email": "Email",
@@ -66,9 +74,40 @@
       },
       "reauth_confirm": {
         "title": "Sign in again",
-        "description": "Eneco no longer accepts the stored password for {email}. If that address is not your My Eneco login any more, close this and choose Reconfigure instead.",
+        "description": "Eneco no longer accepts the stored password for {email}. If that address is not your Eneco login any more, close this and choose Reconfigure instead.",
         "data": {
           "password": "Password"
+        }
+      },
+      "emobility": {
+        "title": "Eneco eMobility",
+        "description": "Sign in with the account you use on my.eneco-emobility.com. The reimbursement of its charge station then follows the price of an electricity price sensor, rounded up to the cent.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The email address of your Eneco eMobility account.",
+          "password": "Accounts protected by two-factor authentication cannot be used."
+        }
+      },
+      "station": {
+        "title": "Charge station",
+        "description": "Choose the charge station whose reimbursement to follow.",
+        "data": {
+          "station": "Charge station"
+        }
+      },
+      "reimbursement": {
+        "title": "Reimbursement",
+        "description": "Choose the price the reimbursement follows.",
+        "data": {
+          "price_entity": "Price sensor",
+          "auto_reimburse": "Update the reimbursement every month"
+        },
+        "data_description": {
+          "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
+          "auto_reimburse": "From 06:00 on the 1st, as soon as the sensor has the month's price, ask for it from that day on, unless the portal already has it. Off, only the Request reimbursement button asks."
         }
       }
     },
@@ -77,7 +116,8 @@
       "sign_in_failed": "Eneco took the password, but the portal did not finish the sign in. Try again later.",
       "no_accounts": "Signed in, but this login has no Eneco account that can submit meter readings.",
       "cannot_connect": "Could not reach the Eneco portal.",
-      "meters_configured": "Every meter at this address is already set up."
+      "meters_configured": "Every meter at this address is already set up.",
+      "no_stations": "Signed in, but this login has no charge station."
     },
     "abort": {
       "accounts_missing": "This login cannot reach the account of every meter set up on it. Remove those meters first, or sign in with the login they belong to.",
@@ -90,7 +130,9 @@
       "no_meters": "There is no electricity or gas meter at this address.",
       "no_registers": "Eneco does not accept meter readings for this meter.",
       "reauth_successful": "Signed in again.",
-      "reconfigure_successful": "Configuration updated."
+      "reconfigure_successful": "Configuration updated.",
+      "station_missing": "This login cannot reach the charge station of this entry.",
+      "station_configured": "This charge station is already set up."
     }
   },
   "config_subentries": {
@@ -169,6 +211,18 @@
           "read_bills": "Adds to each meter a Last yearly bill sensor, with every line billed over the last full year, a Tariff card sensor, a Bill difference sensor holding the year against an electricity or gas price entry that checks the bill, with a Bill disagrees sensor saying when they part, and Monthly advance needed and Current advance sensors. Each address gets an Eneco advance device with the same two for its meters together.",
           "adjust_advance": "Adds a Proposed advance sensor and an Apply proposed advance button to the address, with Read bills on. Pressing the button sets on My Eneco the advance of each contract that changes, so their total is what the meters need; nothing is set without it."
         }
+      },
+      "reimbursement": {
+        "title": "Options",
+        "description": "Choose the price the reimbursement follows.",
+        "data": {
+          "price_entity": "Price sensor",
+          "auto_reimburse": "Update the reimbursement every month"
+        },
+        "data_description": {
+          "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
+          "auto_reimburse": "From 06:00 on the 1st, as soon as the sensor has the month's price, ask for it from that day on, unless the portal already has it. Off, only the Request reimbursement button asks."
+        }
       }
     }
   },
@@ -184,6 +238,9 @@
       },
       "apply_advance": {
         "name": "Apply proposed advance"
+      },
+      "request_reimbursement": {
+        "name": "Request reimbursement"
       }
     },
     "sensor": {
@@ -220,6 +277,15 @@
       },
       "tariff_card": {
         "name": "Tariff card"
+      },
+      "reimbursement": {
+        "name": "Reimbursement"
+      },
+      "proposed_reimbursement": {
+        "name": "Proposed reimbursement"
+      },
+      "last_request": {
+        "name": "Last reimbursement request"
       }
     },
     "time": {

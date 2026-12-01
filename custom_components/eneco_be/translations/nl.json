@@ -3,6 +3,14 @@
     "step": {
       "user": {
         "title": "Eneco België",
+        "description": "Wat wil je instellen?",
+        "menu_options": {
+          "energy": "Energieaccount: meterstanden doorgeven, facturen lezen",
+          "emobility": "Laadpaal: de terugbetaling gelijk houden aan de betaalde prijs"
+        }
+      },
+      "energy": {
+        "title": "Eneco België",
         "description": "Meld je aan met het account dat je op eneco.be gebruikt en kies dan de eerste meter. De andere meters voeg je daarna toe aan dezelfde login, met Meter toevoegen.",
         "data": {
           "email": "E-mailadres",
@@ -66,9 +74,40 @@
       },
       "reauth_confirm": {
         "title": "Opnieuw aanmelden",
-        "description": "Eneco aanvaardt het bewaarde wachtwoord voor {email} niet meer. Is dat adres niet langer je My Eneco-login, sluit dit dan en kies Herconfigureren.",
+        "description": "Eneco aanvaardt het bewaarde wachtwoord voor {email} niet meer. Is dat adres niet langer je Eneco-login, sluit dit dan en kies Herconfigureren.",
         "data": {
           "password": "Wachtwoord"
+        }
+      },
+      "emobility": {
+        "title": "Eneco eMobility",
+        "description": "Meld je aan met het account dat je op my.eneco-emobility.com gebruikt. De terugbetaling van de laadpaal volgt daarna de prijs van een elektriciteitsprijssensor, naar boven afgerond op de cent.",
+        "data": {
+          "email": "E-mailadres",
+          "password": "Wachtwoord"
+        },
+        "data_description": {
+          "email": "Het e-mailadres van je Eneco eMobility account.",
+          "password": "Accounts met tweestapsverificatie kunnen niet worden gebruikt."
+        }
+      },
+      "station": {
+        "title": "Laadpaal",
+        "description": "Kies de laadpaal waarvan je de terugbetaling wilt volgen.",
+        "data": {
+          "station": "Laadpaal"
+        }
+      },
+      "reimbursement": {
+        "title": "Terugbetaling",
+        "description": "Kies de prijs die de terugbetaling volgt.",
+        "data": {
+          "price_entity": "Prijssensor",
+          "auto_reimburse": "Terugbetaling elke maand bijwerken"
+        },
+        "data_description": {
+          "price_entity": "Een sensor met de betaalde prijs per kWh, btw inbegrepen, zoals de Huidige prijs van een Eneco-item van Belgian Electricity Prices. Die prijs, naar boven afgerond op de cent, wordt aangevraagd: 0,512 wordt 0,52. Als de sensor de maand van zijn prijs vermeldt, zoals Belgian Electricity Prices doet, moet dat de huidige maand zijn. Op een meter met dag- en nachtprijs, waarvoor Belgian Electricity Prices de sensoren Piekprijs (dag) en Dalprijs (nacht) heeft, wordt in de plaats het gemiddelde van die twee gebruikt.",
+          "auto_reimburse": "Vanaf 06:00 op de 1e, zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
         }
       }
     },
@@ -77,7 +116,8 @@
       "sign_in_failed": "Eneco heeft het wachtwoord aanvaard, maar het portaal heeft de aanmelding niet afgerond. Probeer het later opnieuw.",
       "no_accounts": "Aangemeld, maar deze login heeft geen Eneco-account dat meterstanden kan doorgeven.",
       "cannot_connect": "Kan het Eneco-portaal niet bereiken.",
-      "meters_configured": "Elke meter op dit adres is al ingesteld."
+      "meters_configured": "Elke meter op dit adres is al ingesteld.",
+      "no_stations": "Aangemeld, maar deze login heeft geen laadpaal."
     },
     "abort": {
       "accounts_missing": "Deze login heeft geen toegang tot het account van elke ingestelde meter. Verwijder die meters eerst, of meld je aan met de login waartoe ze behoren.",
@@ -90,7 +130,9 @@
       "no_meters": "Op dit adres staat geen elektriciteits- of gasmeter.",
       "no_registers": "Eneco aanvaardt geen meterstanden voor deze meter.",
       "reauth_successful": "Opnieuw aangemeld.",
-      "reconfigure_successful": "Configuratie bijgewerkt."
+      "reconfigure_successful": "Configuratie bijgewerkt.",
+      "station_missing": "Deze login kan de laadpaal van dit item niet bereiken.",
+      "station_configured": "Deze laadpaal is al ingesteld."
     }
   },
   "config_subentries": {
@@ -169,6 +211,18 @@
           "read_bills": "Voegt aan elke meter een sensor Laatste jaarfactuur toe, met elke lijn gefactureerd over het laatste volledige jaar, een sensor Tariefkaart, een sensor Factuurverschil, die het jaar vergelijkt met een invoer van elektriciteits- of gasprijzen die de factuur controleert, met een sensor Factuur wijkt af die zegt wanneer ze uiteenlopen, en de sensoren Benodigd maandelijks voorschot en Huidig voorschot. Elk adres krijgt een apparaat Eneco advance met dezelfde twee voor al zijn meters samen.",
           "adjust_advance": "Voegt aan het adres een sensor Voorgesteld voorschot en een knop Voorgesteld voorschot toepassen toe, met Facturen lezen aan. De knop stelt op My Eneco het voorschot in van elk contract dat wijzigt, zodat hun totaal is wat de meters nodig hebben; zonder hem wordt niets ingesteld."
         }
+      },
+      "reimbursement": {
+        "title": "Opties",
+        "description": "Kies de prijs die de terugbetaling volgt.",
+        "data": {
+          "price_entity": "Prijssensor",
+          "auto_reimburse": "Terugbetaling elke maand bijwerken"
+        },
+        "data_description": {
+          "price_entity": "Een sensor met de betaalde prijs per kWh, btw inbegrepen, zoals de Huidige prijs van een Eneco-item van Belgian Electricity Prices. Die prijs, naar boven afgerond op de cent, wordt aangevraagd: 0,512 wordt 0,52. Als de sensor de maand van zijn prijs vermeldt, zoals Belgian Electricity Prices doet, moet dat de huidige maand zijn. Op een meter met dag- en nachtprijs, waarvoor Belgian Electricity Prices de sensoren Piekprijs (dag) en Dalprijs (nacht) heeft, wordt in de plaats het gemiddelde van die twee gebruikt.",
+          "auto_reimburse": "Vanaf 06:00 op de 1e, zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
+        }
       }
     }
   },
@@ -184,6 +238,9 @@
       },
       "apply_advance": {
         "name": "Voorgesteld voorschot toepassen"
+      },
+      "request_reimbursement": {
+        "name": "Terugbetaling aanvragen"
       }
     },
     "sensor": {
@@ -220,6 +277,15 @@
       },
       "tariff_card": {
         "name": "Tariefkaart"
+      },
+      "reimbursement": {
+        "name": "Terugbetaling"
+      },
+      "proposed_reimbursement": {
+        "name": "Voorgestelde terugbetaling"
+      },
+      "last_request": {
+        "name": "Laatste aanvraag terugbetaling"
       }
     },
     "time": {

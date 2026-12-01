@@ -24,7 +24,7 @@
 
 """Diagnostics for the Eneco Belgium integration."""
 
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntryState
@@ -32,9 +32,19 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
 from . import EnecoConfigEntry
+from .const import CONF_STATION
 from .coordinator import EnecoState
+from .reimbursement import EmobilityConfigEntry, is_emobility
 
-TO_REDACT = {CONF_EMAIL, CONF_PASSWORD, "ean", "account", "address", "serial_number"}
+TO_REDACT = {
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    CONF_STATION,
+    "ean",
+    "account",
+    "address",
+    "serial_number",
+}
 
 
 def _last_attempt(state: EnecoState) -> dict[str, Any]:
@@ -94,6 +104,8 @@ async def async_get_config_entry_diagnostics(
 
     The meters are listed without their titles, which carry the whole EAN.
     """
+    if is_emobility(entry):
+        return _emobility(cast(EmobilityConfigEntry, entry))
     # runtime_data only exists while the entry is loaded, and the half that
     # matters when setup failed is the configuration itself.
     loaded = entry.state is ConfigEntryState.LOADED
@@ -118,4 +130,42 @@ async def async_get_config_entry_diagnostics(
             }
             for subentry_id, subentry in entry.subentries.items()
         ],
+    }
+
+
+def _emobility(entry: EmobilityConfigEntry) -> dict[str, Any]:
+    """Return what an e-mobility entry follows and what the portal holds."""
+    loaded = entry.state is ConfigEntryState.LOADED
+    coordinator = entry.runtime_data if loaded else None
+    data = coordinator.data if coordinator is not None else None
+    station = data.station if data is not None else None
+    return {
+        "entry": {
+            "data": async_redact_data(dict(entry.data), TO_REDACT),
+            "options": dict(entry.options),
+        },
+        "state": entry.state.value,
+        "handled": coordinator.handled if coordinator is not None else None,
+        "station": (
+            {
+                "amount": str(station.amount),
+                "can_update": station.can_update,
+                "minimum": str(station.minimum),
+                "maximum": str(station.maximum),
+                "dynamic": station.dynamic,
+            }
+            if station is not None
+            else None
+        ),
+        "scheduled": (
+            str(data.schedule.amount)
+            if data is not None and data.schedule is not None
+            else None
+        ),
+        "last_change": (
+            str(data.last_change.amount)
+            if data is not None and data.last_change is not None
+            else None
+        ),
+        "error": data.error if data is not None else None,
     }

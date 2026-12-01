@@ -1,0 +1,476 @@
+# Copyright (c) 2026 Renaud Allard <renaud@allard.it>
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""Keep the reimbursement of an e-mobility charge station at the price paid.
+
+An entry of this kind is a login on my.eneco-emobility.com and one charge
+station of it, with nothing of the energy portal. Once a month, as soon as
+the price sensor it follows has the new month's price, that price rounded up
+to the cent is asked for as the reimbursement from that day on, unless the
+portal already has it. On a day and night meter it is the mean of the two.
+"""
+
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
+import logging
+import re
+from typing import Any, Final, override
+import unicodedata
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    Platform,
+)
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import EnecoAuthError, EnecoConnectionError, EnecoError
+from .const import (
+    CONF_AUTO_REIMBURSE,
+    CONF_KIND,
+    CONF_PRICE_ENTITY,
+    CONF_STATION,
+    DOMAIN,
+    KIND_EMOBILITY,
+    PRICE_DOMAIN,
+)
+from .emobility_api import ChargeStation, EmobilityClient, Schedule, TariffChange
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS: Final = [Platform.BUTTON, Platform.SENSOR]
+
+STORAGE_VERSION: Final = 1
+UPDATE_INTERVAL: Final = timedelta(hours=6)
+# Not before this on the 1st: a price sensor saying nothing of its month can
+# still hold the last one's around midnight.
+RUN_FROM: Final = time(6, 0)
+# A request that failed is not tried again sooner than this.
+RETRY_AFTER: Final = timedelta(hours=1)
+CENT: Final = Decimal("0.01")
+
+# The day and night price sensors of a Belgian Electricity Prices entry.
+BANDS: Final = ("price_peak", "price_offpeak")
+# be_electricity_prices names the month of the card it prices in this
+# attribute, in the words of the card: "december 2026", "décembre 2026".
+ATTR_PUBLICATION: Final = "snapshot_publication"
+ATTR_STALE: Final = "snapshot_stale"
+
+_MONTHS: Final[dict[str, int]] = {
+    name: number
+    for number, names in enumerate(
+        (
+            ("january", "janvier", "januari", "januar"),
+            ("february", "fevrier", "februari", "februar"),
+            ("march", "mars", "maart", "marz"),
+            ("april", "avril"),
+            ("may", "mai", "mei"),
+            ("june", "juin", "juni"),
+            ("july", "juillet", "juli"),
+            ("august", "aout", "augustus"),
+            ("september", "septembre"),
+            ("october", "octobre", "oktober"),
+            ("november", "novembre"),
+            ("december", "decembre", "dezember"),
+        ),
+        start=1,
+    )
+    for name in names
+}
+_MONTH_RE: Final = re.compile(r"\b([a-z]{3,9}) (20\d\d)\b")
+_NUMERIC_MONTH_RE: Final = re.compile(r"\b(0[1-9]|1[0-2])/(20\d\d)\b")
+_MAX_LABEL: Final = 200
+
+
+type EmobilityConfigEntry = ConfigEntry[ReimbursementCoordinator]
+
+
+def is_emobility(entry: ConfigEntry) -> bool:
+    """Return whether an entry is an e-mobility login rather than an energy one."""
+    return entry.data.get(CONF_KIND) == KIND_EMOBILITY
+
+
+def label_month(label: str) -> tuple[int, int] | None:
+    """Return the year and month a card's publication label names, if any."""
+    folded = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", label[:_MAX_LABEL].lower())
+        if not unicodedata.combining(char)
+    )
+    folded = " ".join(folded.split())
+    for match in _MONTH_RE.finditer(folded):
+        if (month := _MONTHS.get(match.group(1))) is not None:
+            return int(match.group(2)), month
+    if numeric := _NUMERIC_MONTH_RE.search(folded):
+        return int(numeric.group(2)), int(numeric.group(1))
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    """The reimbursement the price asks for, or why there is none yet."""
+
+    amount: Decimal | None
+    reason: str | None = None
+
+
+@callback
+def band_sensors(hass: HomeAssistant, entity_id: str) -> tuple[str, str] | None:
+    """Return the day and night price sensors of the entry a price sensor is of.
+
+    Belgian Electricity Prices has them on an entry billed on two bands, a
+    bi-hourly meter or a digital one on a day and night card, whose current
+    price switches between the two through the day. Disabled ones count:
+    their price is then missing, and the current one is not taken instead.
+    """
+    registry = er.async_get(hass)
+    item = registry.async_get(entity_id)
+    if item is None or item.platform != PRICE_DOMAIN or item.config_entry_id is None:
+        return None
+    found = {
+        other.translation_key: other.entity_id
+        for other in er.async_entries_for_config_entry(registry, item.config_entry_id)
+        if other.platform == PRICE_DOMAIN and other.translation_key in BANDS
+    }
+    if all(band in found for band in BANDS):
+        return found[BANDS[0]], found[BANDS[1]]
+    return None
+
+
+def _price(hass: HomeAssistant, entity_id: str) -> Decimal | None:
+    """Return the price a sensor holds, or None if it holds none."""
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        return None
+    try:
+        price = Decimal(state.state)
+    except InvalidOperation:
+        return None
+    return price if price.is_finite() and price > 0 else None
+
+
+@callback
+def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
+    """Return the price rounded up to the cent, once it is this month's.
+
+    A sensor naming the month its price is for must name this one and not
+    say it is stale. One that names none is taken as it is. On two bands,
+    the price is the mean of the day and night prices.
+    """
+    price = _price(hass, entity_id)
+    if price is None:
+        return Proposal(None, "the price sensor has no price")
+    state = hass.states.get(entity_id)
+    attributes = state.attributes if state is not None else {}
+    if attributes.get(ATTR_STALE) is True:
+        return Proposal(None, "the price sensor says its price is stale")
+    label = attributes.get(ATTR_PUBLICATION)
+    if label is not None and label_month(str(label)) != (now.year, now.month):
+        return Proposal(None, "the price sensor does not have this month's price yet")
+    if (bands := band_sensors(hass, entity_id)) is not None:
+        day, night = (_price(hass, band) for band in bands)
+        if day is None or night is None:
+            return Proposal(None, "the day or night price sensor has no price")
+        price = (day + night) / 2
+    return Proposal(price.quantize(CENT, rounding=ROUND_CEILING))
+
+
+@dataclass(frozen=True, slots=True)
+class ReimbursementData:
+    """What the portal holds for the charge station."""
+
+    station: ChargeStation
+    schedule: Schedule | None
+    last_change: TariffChange | None
+    # Why the last request could not be made, if it could not.
+    error: str | None = None
+
+
+class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
+    """Read the reimbursement of a charge station and change it once a month."""
+
+    config_entry: EmobilityConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: EmobilityConfigEntry, client: EmobilityClient
+    ) -> None:
+        """Bind the coordinator to the entry's charge station."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} reimbursement",
+            update_interval=UPDATE_INTERVAL,
+        )
+        self.client = client
+        self.station_id: str = entry.data[CONF_STATION]
+        self.price_entity: str = entry.options[CONF_PRICE_ENTITY]
+        self.automatic: bool = entry.options.get(CONF_AUTO_REIMBURSE, True)
+        self._store = Store[dict[str, Any]](
+            hass, STORAGE_VERSION, storage_key(entry.entry_id)
+        )
+        # The month handled and the last request made, as stored.
+        self.handled: dict[str, Any] = {}
+        self._failed_at: datetime | None = None
+        self._error: str | None = None
+        # One read and request at a time: the button and the monthly run
+        # each reading no change waiting would both send one.
+        self._lock = asyncio.Lock()
+
+    async def async_load(self) -> None:
+        """Restore which month was handled and the last request."""
+        stored = await self._store.async_load()
+        self.handled = stored if isinstance(stored, dict) else {}
+
+    @callback
+    def proposal(self) -> Proposal:
+        """Return the reimbursement the price asks for now."""
+        return propose(self.hass, self.price_entity, dt_util.now())
+
+    @callback
+    def _due(self, now: datetime) -> bool:
+        """Return whether this month still waits for its request.
+
+        It does not ask whether the price is ready, only whether to look.
+        """
+        if not self.automatic or self.handled.get("month") == f"{now:%Y-%m}":
+            return False
+        if now.day == 1 and now.time() < RUN_FROM:
+            return False
+        return self._failed_at is None or now - self._failed_at >= RETRY_AFTER
+
+    @callback
+    def async_track_price(self) -> None:
+        """Look again whenever a price followed changes, while a month waits."""
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if self.data is not None:
+                # The proposed reimbursement sensor shows the price as it is.
+                self.async_update_listeners()
+            now = dt_util.now()
+            if self._due(now) and self.proposal().amount is not None:
+                self.config_entry.async_create_background_task(
+                    self.hass, self.async_request_refresh(), f"{DOMAIN} reimbursement"
+                )
+
+        watched = [
+            self.price_entity,
+            *(band_sensors(self.hass, self.price_entity) or ()),
+        ]
+        self.config_entry.async_on_unload(
+            async_track_state_change_event(self.hass, watched, _changed)
+        )
+
+    @override
+    async def _async_update_data(self) -> ReimbursementData:
+        """Read the portal, and make this month's request if it is due.
+
+        A request that fails leaves what was read standing, with the reason
+        next to it: the reimbursement shown is still the portal's.
+        """
+        try:
+            async with self._lock:
+                data = await self._async_read()
+                now = dt_util.now()
+                if self._due(now):
+                    try:
+                        if await self._async_request(data, now):
+                            data = await self._async_read()
+                    except EnecoAuthError:
+                        raise
+                    except EnecoError as err:
+                        _LOGGER.warning("Could not change the reimbursement: %s", err)
+        except EnecoAuthError as err:
+            if self.client.refused:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            raise UpdateFailed(str(err)) from err
+        except EnecoError as err:
+            raise UpdateFailed(str(err)) from err
+        return ReimbursementData(
+            data.station, data.schedule, data.last_change, self._error
+        )
+
+    async def _async_read(self) -> ReimbursementData:
+        """Read the charge station, its waiting change and its last change."""
+        stations = await self.client.async_get_stations()
+        station = next((s for s in stations if s.identifier == self.station_id), None)
+        if station is None:
+            raise EnecoConnectionError("the login no longer lists the charge station")
+        schedule = await self.client.async_get_schedule(self.station_id)
+        last_change = await self.client.async_get_last_change(self.station_id)
+        return ReimbursementData(station, schedule, last_change)
+
+    async def async_request_now(self) -> None:
+        """Ask for the proposed reimbursement now, whatever the month.
+
+        Nothing is sent when the portal already has it. Raises EnecoError
+        saying why when nothing may be asked.
+        """
+        async with self._lock:
+            data = await self._async_read()
+            failure: EnecoError | None = None
+            try:
+                if await self._async_request(data, dt_util.now(), manual=True):
+                    data = await self._async_read()
+            except EnecoError as err:
+                failure = err
+            self.async_set_updated_data(
+                ReimbursementData(
+                    data.station, data.schedule, data.last_change, self._error
+                )
+            )
+        if failure is not None:
+            raise failure
+
+    async def _async_request(
+        self, data: ReimbursementData, now: datetime, *, manual: bool = False
+    ) -> bool:
+        """Ask for the proposed reimbursement from today, unless already held.
+
+        Held is the current amount, the one waiting, or the newest in the
+        history, which is where a change asked for today shows until the
+        portal has processed it. Returns whether a request was sent, and
+        raises EnecoError saying why when none may be.
+        """
+        proposal = propose(self.hass, self.price_entity, now)
+        amount = proposal.amount
+        if amount is None:
+            if manual:
+                raise EnecoError(proposal.reason or "no price")
+            return False
+        station = data.station
+        problem = None
+        if not station.can_update:
+            problem = "the portal does not let this reimbursement be changed"
+        elif station.dynamic:
+            problem = "the charge station is reimbursed on a dynamic tariff"
+        elif (station.minimum is not None and amount < station.minimum) or (
+            station.maximum is not None and amount > station.maximum
+        ):
+            problem = f"{amount} €/kWh is outside what the portal accepts"
+        if problem is not None:
+            self._fail(now, problem)
+            raise EnecoError(problem)
+        held = {
+            station.amount,
+            data.schedule.amount if data.schedule is not None else None,
+            data.last_change.amount if data.last_change is not None else None,
+        }
+        if amount in held:
+            await self._async_handled(now, None)
+            return False
+        try:
+            await self.client.async_set_amount(
+                self.station_id,
+                amount,
+                dt_util.start_of_local_day(now),
+                replace=data.schedule is not None,
+            )
+        except EnecoError as err:
+            self._fail(now, str(err))
+            raise
+        _LOGGER.info(
+            "Asked for a reimbursement of %s EUR/kWh from %s%s",
+            amount,
+            now.date(),
+            " by hand" if manual else "",
+        )
+        await self._async_handled(now, amount)
+        return True
+
+    def _fail(self, now: datetime, error: str) -> None:
+        """Keep why a request could not be made, and hold the next try."""
+        self._failed_at = now
+        self._error = error[:500]
+
+    async def _async_handled(self, now: datetime, amount: Decimal | None) -> None:
+        """Store this month as handled, and the request if one was made."""
+        self._failed_at = None
+        self._error = None
+        handled: dict[str, Any] = {**self.handled, "month": f"{now:%Y-%m}"}
+        if amount is not None:
+            handled["amount"] = str(amount)
+            handled["requested_at"] = now.isoformat()
+        self.handled = handled
+        await self._store.async_save(handled)
+
+
+def storage_key(entry_id: str) -> str:
+    """Return the key of the store of an e-mobility entry."""
+    return f"{DOMAIN}.reimbursement.{entry_id}"
+
+
+async def async_setup_emobility(
+    hass: HomeAssistant, entry: EmobilityConfigEntry
+) -> bool:
+    """Sign in to the e-mobility portal and follow the price."""
+    session = async_create_clientsession(hass)
+    client = EmobilityClient(session, entry.data[CONF_EMAIL], entry.data[CONF_PASSWORD])
+    try:
+        await client.async_login()
+    except EnecoAuthError as err:
+        if client.refused:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        raise ConfigEntryNotReady(str(err)) from err
+    except EnecoConnectionError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    coordinator = ReimbursementCoordinator(hass, entry, client)
+    await coordinator.async_load()
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    coordinator.async_track_price()
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload for new credentials or options."""
+    hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+async def async_unload_emobility(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload the entities of an e-mobility entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_emobility(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop what was stored about the requests made."""
+    await Store[dict[str, Any]](
+        hass, STORAGE_VERSION, storage_key(entry.entry_id)
+    ).async_remove()
