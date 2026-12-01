@@ -28,6 +28,7 @@ import asyncio
 from datetime import datetime, timedelta
 import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -93,6 +94,10 @@ class Portal:
         self.cards: dict[str, list[dict[str, Any]]] = {}
         # The cards an employer stands behind.
         self.company_cards: set[str] = set()
+        # Since when the cards exist, and before which end no search for
+        # charges is answered, while one is set.
+        self.cards_began: str | None = "2023-07-19T22:00:00Z"
+        self.no_search_ending_before: str | None = None
         self.searches: list[dict[str, Any]] = []
         # Whether the stations cannot be listed at all.
         self.down = False
@@ -174,6 +179,7 @@ class Portal:
                                 {
                                     "id": card,
                                     "name": "Token",
+                                    "startDate": self.cards_began,
                                     "edriverEmployer": "Acme Belgium"
                                     if card in self.company_cards
                                     else None,
@@ -235,7 +241,22 @@ class Portal:
                 return AiohttpClientMockResponse(
                     method, url, status=400, json={"errors": [], "hasErrors": True}
                 )
-            rows = self.cards.get(data["evcoId"], [])
+            if (
+                self.no_search_ending_before is not None
+                and data["endDate"] < self.no_search_ending_before
+            ):
+                return AiohttpClientMockResponse(method, url, status=503)
+            # The times asked are Brussels ones, those of the charges UTC.
+            zone = ZoneInfo("Europe/Brussels")
+            since, until = (
+                datetime.fromisoformat(data[key]).replace(tzinfo=zone)
+                for key in ("startDate", "endDate")
+            )
+            rows = [
+                row
+                for row in self.cards.get(data["evcoId"], [])
+                if since <= datetime.fromisoformat(row["start_date_time"]) <= until
+            ]
             return AiohttpClientMockResponse(
                 method, url, json={"data": {"data": rows, "error": []}}
             )

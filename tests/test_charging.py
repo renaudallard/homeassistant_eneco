@@ -36,6 +36,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.eneco_be.const import (
     CONF_MAP_CHARGES,
+    CONF_MAP_HISTORY,
     CONF_READ_CHARGING,
     DOMAIN,
 )
@@ -770,3 +771,160 @@ async def test_no_reimbursement_of_the_month_without_a_company_card(
     )
     await hass.async_block_till_done()
     assert er.async_get(hass).async_get(DUE) is None
+
+
+LONG_AGO = charge(
+    "2024-03-10T09:00:00Z",
+    "2024-03-10T09:40:00Z",
+    21.0,
+    12.6,
+    evse="BE-OLD-E1-1",
+    place="Old Town",
+    city="Gent",
+)
+LAST_WINTER = charge(
+    "2025-12-24T15:00:00Z",
+    "2025-12-24T15:30:00Z",
+    33.0,
+    21.4,
+    evse="BE-SKI-E1-1",
+    place="Ski Road",
+    city="Malmedy",
+    power="dc",
+)
+
+
+def searched(portal: Portal, card: str) -> list[tuple[str, str]]:
+    """Return the windows the charges of a card were asked for over."""
+    return [
+        (s["startDate"][:10], s["endDate"][:10])
+        for s in portal.searches
+        if s["evcoId"] == card
+    ]
+
+
+@pytest.mark.parametrize(
+    ("history", "places"),
+    [
+        (True, ["Old Town", "Ski Road", "Fastcharge Namur", "Home"]),
+        (False, ["Fastcharge Namur", "Home"]),
+    ],
+)
+async def test_every_charge_ever_made_is_on_the_map_when_asked(
+    hass: HomeAssistant, portal: Portal, history: bool, places: list[str]
+) -> None:
+    """Back to the card's first day, a year a search; else the last 30 days."""
+    portal.cards = {CARD: [LONG_AGO, LAST_WINTER, AWAY, HOME]}
+    set_price(hass)
+    entry = reading(**{CONF_MAP_CHARGES: True, CONF_MAP_HISTORY: history})
+    await setup(hass, entry)
+
+    shown = sorted(on_the_map(hass), key=lambda state: state.attributes["started"])
+    assert [point.attributes["place"] for point in shown] == places
+    # Each charge once, though the first search of all reaches back a year too.
+    kept = entry.runtime_data.charging.data.charges[CARD]
+    assert sorted(session.place or "" for session in kept) == sorted(places)
+    windows = searched(portal, CARD)
+    if history:
+        # Four years of 360 days from 30 days ago, the last reaching before
+        # 19 July 2023, when the card began; then the usual search.
+        assert windows == [
+            ("2025-07-27", "2026-07-22"),
+            ("2024-08-01", "2025-07-27"),
+            ("2023-08-07", "2024-08-01"),
+            ("2022-08-12", "2023-08-07"),
+            ("2025-08-27", "2026-08-22"),
+        ]
+    else:
+        assert windows == [("2025-08-27", "2026-08-22")]
+
+
+async def test_the_older_charges_are_read_once_a_day(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """Not with every read: they no longer change."""
+    portal.cards = {CARD: [LONG_AGO, AWAY]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True, CONF_MAP_HISTORY: True}))
+    assert len(portal.searches) == 5
+
+    await tick(hass, freezer)
+    assert len(portal.searches) == 6
+    assert len(on_the_map(hass)) == 2
+
+    freezer.tick(timedelta(days=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(portal.searches) == 11
+    assert len(on_the_map(hass)) == 2
+
+
+async def test_older_charges_that_cannot_be_read_leave_the_rest(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The recent ones are on the map, and the old are tried again in an hour."""
+    portal.cards = {CARD: [LONG_AGO, AWAY, HOME]}
+    portal.no_search_ending_before = "2026-08-01"
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True, CONF_MAP_HISTORY: True}))
+
+    assert [p.attributes["place"] for p in on_the_map(hass)] == [
+        "Fastcharge Namur",
+        "Home",
+    ]
+    assert state_of(hass, ENERGY).state == "24.269"
+
+    portal.no_search_ending_before = None
+    await tick(hass, freezer)
+    assert len(on_the_map(hass)) == 2
+    freezer.tick(timedelta(minutes=55))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert sorted(p.attributes["place"] for p in on_the_map(hass)) == [
+        "Fastcharge Namur",
+        "Home",
+        "Old Town",
+    ]
+
+
+async def test_a_card_that_does_not_say_when_it_began_is_followed_back(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Until a year holds no charge."""
+    portal.cards_began = None
+    portal.cards = {CARD: [LAST_WINTER, AWAY]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True, CONF_MAP_HISTORY: True}))
+
+    assert len(on_the_map(hass)) == 2
+    # The year of the charge, the empty one before it, then the usual search.
+    assert [start for start, _ in searched(portal, CARD)] == [
+        "2025-07-27",
+        "2024-08-01",
+        "2025-08-27",
+    ]
+
+
+async def test_without_the_map_no_older_charge_is_read(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Every charge ever made is for the map: off, it reads nothing more."""
+    portal.cards = {CARD: [LONG_AGO, AWAY]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_HISTORY: True}))
+
+    assert on_the_map(hass) == []
+    assert len(portal.searches) == 1
+
+
+async def test_an_old_charge_with_no_place_is_left_off_the_map(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Among the older ones too."""
+    lost = charge("2024-03-10T09:00:00Z", "2024-03-10T09:40:00Z", 21.0, 12.6, evse="X")
+    lost["location"]["coordinates"] = None
+    portal.cards = {CARD: [lost, AWAY]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True, CONF_MAP_HISTORY: True}))
+
+    assert [p.attributes["place"] for p in on_the_map(hass)] == ["Fastcharge Namur"]

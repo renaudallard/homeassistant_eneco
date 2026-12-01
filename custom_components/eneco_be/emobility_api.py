@@ -107,6 +107,8 @@ class ChargeCard:
     # company card from a private one: a charge at home carries an amount at
     # the reimbursement rate whichever card made it.
     company: bool = False
+    # Since when the card exists, as far back as it can have charged.
+    started: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -433,6 +435,7 @@ class EmobilityClient:
                 ChargeCard(
                     identifier=entry["id"],
                     company=_text(entry.get("edriverEmployer")) is not None,
+                    started=_text(entry.get("startDate")),
                 )
                 for entry in (tokens if isinstance(tokens, list) else [])
                 if isinstance(entry, dict)

@@ -105,13 +105,15 @@
           "price_entity": "Price sensor",
           "auto_reimburse": "Keep the reimbursement at the price",
           "read_charging": "Read the charge cards and the station status",
-          "map_charges": "Put the charges on the map"
+          "map_charges": "Put the charges on the map",
+          "map_history": "Put every charge ever made on the map"
         },
         "data_description": {
           "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
           "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks.",
           "read_charging": "Every 10 minutes, read what the charge station is doing and the last charge of each charge card of this login, with its energy, its cost and the name and city of the place. Each card gets a device of its own.",
-          "map_charges": "With the charge cards read, keep where each charge of the last 30 days was made and show it on the map with its card, energy and cost. This stores the coordinates of those places in Home Assistant. Off, only the name and city of the last charge are kept."
+          "map_charges": "With the charge cards read, keep where each charge of the last 30 days was made and show it on the map with its card, energy and cost. This stores the coordinates of those places in Home Assistant. Off, only the name and city of the last charge are kept.",
+          "map_history": "With the charges on the map, go back to the first charge of each card instead of over 30 days. The older charges are read when the entry loads and once a day after. A card used for years puts hundreds of points on the map."
         }
       },
       "emobility_reconfigure": {
@@ -236,13 +238,15 @@
           "price_entity": "Price sensor",
           "auto_reimburse": "Keep the reimbursement at the price",
           "read_charging": "Read the charge cards and the station status",
-          "map_charges": "Put the charges on the map"
+          "map_charges": "Put the charges on the map",
+          "map_history": "Put every charge ever made on the map"
         },
         "data_description": {
           "price_entity": "A sensor holding the price paid per kWh, VAT included, such as the Current price of an Eneco entry of Belgian Electricity Prices. That price rounded up to the cent is asked for: 0.512 becomes 0.52. If the sensor names the month of its price, as Belgian Electricity Prices does, it must be the current month. On a meter billed on day and night prices, where Belgian Electricity Prices has Peak price (day) and Offpeak price (night) sensors, the mean of the two is used instead.",
           "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks.",
           "read_charging": "Every 10 minutes, read what the charge station is doing and the last charge of each charge card of this login, with its energy, its cost and the name and city of the place. Each card gets a device of its own.",
-          "map_charges": "With the charge cards read, keep where each charge of the last 30 days was made and show it on the map with its card, energy and cost. This stores the coordinates of those places in Home Assistant. Off, only the name and city of the last charge are kept."
+          "map_charges": "With the charge cards read, keep where each charge of the last 30 days was made and show it on the map with its card, energy and cost. This stores the coordinates of those places in Home Assistant. Off, only the name and city of the last charge are kept.",
+          "map_history": "With the charges on the map, go back to the first charge of each card instead of over 30 days. The older charges are read when the entry loads and once a day after. A card used for years puts hundreds of points on the map."
         }
       }
     },

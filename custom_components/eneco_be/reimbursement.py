@@ -79,6 +79,7 @@ from .const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
     CONF_MAP_CHARGES,
+    CONF_MAP_HISTORY,
     CONF_PRICE_ENTITY,
     CONF_READ_CHARGING,
     CONF_STATION,
@@ -678,6 +679,7 @@ async def async_setup_emobility(
             client,
             coordinator.station_id,
             mapped=entry.options.get(CONF_MAP_CHARGES, False),
+            history=entry.options.get(CONF_MAP_HISTORY, False),
         )
         # Not the first refresh that fails the setup: the reimbursement is
         # followed all the same, and the sensors come with the first read

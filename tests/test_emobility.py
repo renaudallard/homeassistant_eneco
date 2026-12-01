@@ -49,6 +49,7 @@ from custom_components.eneco_be.const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
     CONF_MAP_CHARGES,
+    CONF_MAP_HISTORY,
     CONF_PRICE_ENTITY,
     CONF_READ_CHARGING,
     CONF_STATION,
@@ -856,6 +857,7 @@ async def test_a_charge_station_is_set_up(hass: HomeAssistant, portal: Portal) -
         CONF_READ_CHARGING: True,
         # Where a car stood is not kept unless asked for.
         CONF_MAP_CHARGES: False,
+        CONF_MAP_HISTORY: False,
     }
     assert entry.state is ConfigEntryState.LOADED
     # No meters can be added to it.
@@ -1096,6 +1098,7 @@ async def test_options_change_what_is_followed(
         CONF_AUTO_REIMBURSE: False,
         CONF_READ_CHARGING: False,
         CONF_MAP_CHARGES: False,
+        CONF_MAP_HISTORY: False,
     }
     assert entry.runtime_data.automatic is False
 

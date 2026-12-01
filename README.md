@@ -523,7 +523,8 @@ time the price changes.
    offered as the *Current price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
    entry when there is one, whether to keep the reimbursement at the price
    without being asked, whether to read the station's status and the
-   charge cards, and whether to put the charges on the map.
+   charge cards, and whether to put the charges on the map, those of the
+   last 30 days or every one ever made.
 
 The entry has no meters and needs no energy login. Its price is the sensor's,
 VAT included, **rounded up to the cent**: 0.512 €/kWh is asked for as 0.52. On
@@ -653,6 +654,14 @@ geo_location_sources:
 
 A point comes with the read that first lists its charge and goes once the
 charge is over 30 days old; at most the 50 newest of a card are shown.
+
+With *Put every charge ever made on the map* ticked as well, the map goes
+back to the first charge of each card instead: the older charges are read a
+year at a time when the entry loads, back to the day the card began, and
+once a day after, as they no longer change. A card used for years puts
+hundreds of points on the map. If the older charges cannot be read, those of
+the last weeks are shown all the same and the rest are tried again in an
+hour.
 Charges at your own charge station fall on one another: the map groups
 them into one marker with their number, which opens into the charges, unless
 grouping is switched off on the card. The points are in no registry and leave nothing behind when the

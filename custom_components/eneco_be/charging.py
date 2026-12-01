@@ -43,7 +43,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import EnecoAuthError, EnecoConnectionError, EnecoError
 from .const import DOMAIN
-from .emobility_api import ChargeSession, EmobilityClient, Evse
+from .emobility_api import ChargeCard, ChargeSession, EmobilityClient, Evse
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,6 +59,13 @@ LATER_LOOK: Final = timedelta(days=31)
 # than a map can show apart.
 MAP_WINDOW: Final = timedelta(days=30)
 MAX_MAPPED: Final = 50
+# With every charge on the map, the older ones are read a year at a time back
+# to the day the card began: once as the entry loads, then once a day, as
+# they no longer change. A read of them that fails is tried again in an hour.
+HISTORY_EVERY: Final = timedelta(days=1)
+HISTORY_RETRY: Final = timedelta(hours=1)
+# No card is older than this many years of searches.
+MAX_HISTORY_WINDOWS: Final = 15
 # The times are sent without a zone, the way the page does: a day more on
 # each side covers whichever one the portal reads them in.
 MARGIN: Final = timedelta(days=1)
@@ -157,6 +164,7 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         station_id: str,
         *,
         mapped: bool = False,
+        history: bool = False,
     ) -> None:
         """Bind the coordinator to the entry's charge station."""
         super().__init__(
@@ -168,8 +176,12 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         )
         self.client = client
         self.station_id = station_id
-        # Whether the charges made elsewhere are kept for the map.
+        # Whether the charges are kept for the map, and whether all of them
+        # are, back to the first, rather than those of the last weeks.
         self.mapped = mapped
+        self.history = mapped and history
+        self._history: dict[str, tuple[ChargeSession, ...]] = {}
+        self._history_due: datetime | None = None
         # The last charge found for each card, kept when a read finds none
         # newer, and the cards already looked a year back for.
         self._last: dict[str, ChargeSession] = {}
@@ -202,6 +214,48 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
             since = min(since, now - MAP_WINDOW - MARGIN)
         return max(since, furthest)
 
+    async def _async_read_history(self, cards: list[ChargeCard], now: datetime) -> None:
+        """Read every card's older charges, when they are wanted and due.
+
+        A failure leaves the ones read before, and the rest of the read
+        alone: the map is then short of them until the next try.
+        """
+        if not self.history or (
+            self._history_due is not None and now < self._history_due
+        ):
+            return
+        try:
+            self._history = {
+                card.identifier: await self._async_card_history(card, now)
+                for card in cards
+            }
+        except EnecoConnectionError as err:
+            _LOGGER.debug("Could not read the older charges: %s", err)
+            self._history_due = now + HISTORY_RETRY
+            return
+        self._history_due = now + HISTORY_EVERY
+
+    async def _async_card_history(
+        self, card: ChargeCard, now: datetime
+    ) -> tuple[ChargeSession, ...]:
+        """Return the charges of a card older than the map's weeks, oldest first.
+
+        A year at a time, as far as the portal lets one search reach, back
+        to the day the card began. A card that does not say when it began
+        is followed back until a year holds no charge.
+        """
+        began = dt_util.parse_datetime(card.started) if card.started else None
+        until = now - MAP_WINDOW
+        found: list[ChargeSession] = []
+        for _ in range(MAX_HISTORY_WINDOWS):
+            since = until - MAX_WINDOW
+            listed = await self.client.async_get_sessions(card.identifier, since, until)
+            found = listed + found
+            if (began is None and not listed) or (began is not None and since <= began):
+                break
+            until = since
+        return tuple(session for session in found if session.latitude is not None)
+
     @override
     async def _async_update_data(self) -> ChargingData:
         """Read the station and the charges of every card."""
@@ -219,6 +273,7 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
             home = {evse.uid for evse in station.evses}
             month_start = dt_util.start_of_local_day(now.replace(day=1))
             until = now + MARGIN
+            await self._async_read_history(cards, now)
             for card in cards:
                 listed = await self.client.async_get_sessions(
                     card.identifier,
@@ -227,7 +282,14 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
                 )
                 found = listed[-1] if listed else None
                 month[card.identifier] = _month(listed, home, month_start)
-                if self.mapped:
+                if self.history:
+                    # Everything read, old and new, each charge once.
+                    older = self._history.get(card.identifier, ())
+                    placed = (s for s in listed if s.latitude is not None)
+                    charges[card.identifier] = tuple(
+                        {s.started: s for s in (*older, *placed)}.values()
+                    )
+                elif self.mapped:
                     charges[card.identifier] = _for_the_map(listed, now)
                 self._looked_far.add(card.identifier)
                 known = self._last.get(card.identifier)

@@ -105,13 +105,15 @@
           "price_entity": "Preissensor",
           "auto_reimburse": "Erstattung beim Preis halten",
           "read_charging": "Ladekarten und Status der Ladestation lesen",
-          "map_charges": "Ladevorgänge auf der Karte anzeigen"
+          "map_charges": "Ladevorgänge auf der Karte anzeigen",
+          "map_history": "Alle jemals erfolgten Ladevorgänge auf der Karte anzeigen"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
           "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen.",
           "read_charging": "Alle 10 Minuten lesen, was die Ladestation tut, und den letzten Ladevorgang jeder Ladekarte dieses Logins, mit Energie, Kosten sowie Name und Ort des Standorts. Jede Ladekarte erhält ein eigenes Gerät.",
-          "map_charges": "Wenn die Ladekarten gelesen werden, festhalten, wo jeder Ladevorgang der letzten 30 Tage stattfand, und ihn mit Ladekarte, Energie und Kosten auf der Karte anzeigen. Die Koordinaten dieser Orte werden dann in Home Assistant gespeichert. Ausgeschaltet werden nur Name und Ort des letzten Ladevorgangs gespeichert."
+          "map_charges": "Wenn die Ladekarten gelesen werden, festhalten, wo jeder Ladevorgang der letzten 30 Tage stattfand, und ihn mit Ladekarte, Energie und Kosten auf der Karte anzeigen. Die Koordinaten dieser Orte werden dann in Home Assistant gespeichert. Ausgeschaltet werden nur Name und Ort des letzten Ladevorgangs gespeichert.",
+          "map_history": "Wenn die Ladevorgänge auf der Karte angezeigt werden, bis zum ersten Ladevorgang jeder Ladekarte zurückgehen statt nur 30 Tage. Die älteren Ladevorgänge werden beim Laden des Eintrags und danach einmal täglich gelesen. Eine seit Jahren genutzte Ladekarte setzt Hunderte Punkte auf die Karte."
         }
       },
       "emobility_reconfigure": {
@@ -236,13 +238,15 @@
           "price_entity": "Preissensor",
           "auto_reimburse": "Erstattung beim Preis halten",
           "read_charging": "Ladekarten und Status der Ladestation lesen",
-          "map_charges": "Ladevorgänge auf der Karte anzeigen"
+          "map_charges": "Ladevorgänge auf der Karte anzeigen",
+          "map_history": "Alle jemals erfolgten Ladevorgänge auf der Karte anzeigen"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
           "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen.",
           "read_charging": "Alle 10 Minuten lesen, was die Ladestation tut, und den letzten Ladevorgang jeder Ladekarte dieses Logins, mit Energie, Kosten sowie Name und Ort des Standorts. Jede Ladekarte erhält ein eigenes Gerät.",
-          "map_charges": "Wenn die Ladekarten gelesen werden, festhalten, wo jeder Ladevorgang der letzten 30 Tage stattfand, und ihn mit Ladekarte, Energie und Kosten auf der Karte anzeigen. Die Koordinaten dieser Orte werden dann in Home Assistant gespeichert. Ausgeschaltet werden nur Name und Ort des letzten Ladevorgangs gespeichert."
+          "map_charges": "Wenn die Ladekarten gelesen werden, festhalten, wo jeder Ladevorgang der letzten 30 Tage stattfand, und ihn mit Ladekarte, Energie und Kosten auf der Karte anzeigen. Die Koordinaten dieser Orte werden dann in Home Assistant gespeichert. Ausgeschaltet werden nur Name und Ort des letzten Ladevorgangs gespeichert.",
+          "map_history": "Wenn die Ladevorgänge auf der Karte angezeigt werden, bis zum ersten Ladevorgang jeder Ladekarte zurückgehen statt nur 30 Tage. Die älteren Ladevorgänge werden beim Laden des Eintrags und danach einmal täglich gelesen. Eine seit Jahren genutzte Ladekarte setzt Hunderte Punkte auf die Karte."
         }
       }
     },

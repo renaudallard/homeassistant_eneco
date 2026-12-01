@@ -69,6 +69,9 @@ CONF_READ_CHARGING: Final = "read_charging"
 # And, with that, whether the charges are put on the map, which keeps
 # their coordinates. Off unless asked for.
 CONF_MAP_CHARGES: Final = "map_charges"
+# And, with that, whether the map goes back to the first charge of each card
+# rather than over the last weeks. Off unless asked for.
+CONF_MAP_HISTORY: Final = "map_history"
 # What a price followed has to be in: an amount in another unit, cents or
 # per MWh, would be asked for as it stands.
 PRICE_UNITS: Final = frozenset({"EUR/kWh", "€/kWh"})

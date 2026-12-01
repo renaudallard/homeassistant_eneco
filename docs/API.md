@@ -460,7 +460,9 @@ Each charge has `start_date_time` and `stop_date_time` (ISO, UTC), `total_energy
 
 A search over more than a year is refused: 365 days answered, 366 gave HTTP 400 with
 `{"errors": [{"errorField": "EndDate", ...}], "hasErrors": true}` saying the end date must
-be at most a year after the start. A window lying years back is answered like any other.
+be at most a year after the start. A window lying years back is answered like any other,
+which is how the integration reads every charge of a card when asked: a year a search,
+back to the `startDate` of its token.
 
 `POST /cdrs/evse/search` with `StartDate`, `EndDate` (ISO, UTC, as JavaScript prints
 them) and `EvseUid` lists the charges at a charge point instead, whatever the card:
