@@ -342,8 +342,8 @@ been read.
 
 Read from the production bundle of `https://my.eneco-emobility.com` on
 2026-12-01 (`/edriver-portal/assets/index-*.js` and its lazy chunks, no source
-maps), then confirmed against a live account the same day by reading only; the
-change request was not sent from here then.
+maps), then confirmed against a live account the same day, first by reading only,
+then by sending two change requests.
 
 | Purpose | Host |
 | --- | --- |
@@ -413,8 +413,19 @@ change waits the page sends the same fields without `charge_station_id` as
 a 400 on the POST whose error says "already has a running scheduler" the same
 way (*unverified*: read from the page, not seen).
 
-A change dated today is shown as *processing*: `reimbursement_amount` keeps the
-old figure for hours, nothing is listed as waiting, and only the history has it.
+Sent from the integration's client on 2026-12-01, twice within a minute, with the day's
+midnight as `run_date` (0.52 to 0.51 at 14:16:33 UTC, then back to 0.52 at 14:17:11):
+
+- both were accepted, the second while the first was not yet shown as current;
+- for a few seconds after a request the change is listed as waiting, with its `run_date`
+  and amount, then no longer;
+- it is in the history 4 to 8 seconds after it was accepted, and not before: a read one
+  second after the first request still showed neither;
+- the history's `old_reimbursement_tariff` is the amount asked for before it, not the
+  one shown as current: the entries were 0.44 to 0.52, 0.52 to 0.51, 0.51 to 0.52;
+- `reimbursement_amount` in `tariff_details` kept showing 0.52 throughout. That morning it
+  had kept 0.44 for about three hours after a change to 0.52, so it follows the history
+  with a long delay.
 
 ### `GET /chargestation/reimbursementtariffaudithistory/{chargeStationId}`
 
