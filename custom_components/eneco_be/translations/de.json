@@ -117,7 +117,8 @@
       "no_accounts": "Anmeldung erfolgreich, aber zu diesen Zugangsdaten gehört kein Eneco Konto, für das Zählerstände eingereicht werden können.",
       "cannot_connect": "Das Eneco Portal war nicht erreichbar.",
       "meters_configured": "Jeder Zähler an dieser Adresse ist bereits eingerichtet.",
-      "no_stations": "Anmeldung erfolgreich, aber zu diesem Login gehört keine Ladestation."
+      "no_stations": "Anmeldung erfolgreich, aber zu diesem Login gehört keine Ladestation.",
+      "not_a_price": "Dieser Sensor ist kein Preis in EUR/kWh."
     },
     "abort": {
       "accounts_missing": "Dieser Login erreicht nicht das Konto jedes eingerichteten Zählers. Entfernen Sie diese Zähler zuerst, oder melden Sie sich mit dem Login an, zu dem sie gehören.",
@@ -224,6 +225,9 @@
           "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
         }
       }
+    },
+    "error": {
+      "not_a_price": "Dieser Sensor ist kein Preis in EUR/kWh."
     }
   },
   "entity": {

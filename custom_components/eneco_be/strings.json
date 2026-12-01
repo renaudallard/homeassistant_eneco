@@ -117,7 +117,8 @@
       "no_accounts": "Signed in, but this login has no Eneco account that can submit meter readings.",
       "cannot_connect": "Could not reach the Eneco portal.",
       "meters_configured": "Every meter at this address is already set up.",
-      "no_stations": "Signed in, but this login has no charge station."
+      "no_stations": "Signed in, but this login has no charge station.",
+      "not_a_price": "This sensor is not a price in EUR/kWh."
     },
     "abort": {
       "accounts_missing": "This login cannot reach the account of every meter set up on it. Remove those meters first, or sign in with the login they belong to.",
@@ -224,6 +225,9 @@
           "auto_reimburse": "As soon as the sensor has the month's price, and again when that price is corrected, ask for it from that day on, unless the portal already has it. At most one request a day. A sensor that does not name the month of its price is waited for until 06:00 on the 1st. Off, only the Request reimbursement button asks."
         }
       }
+    },
+    "error": {
+      "not_a_price": "This sensor is not a price in EUR/kWh."
     }
   },
   "entity": {

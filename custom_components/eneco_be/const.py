@@ -63,6 +63,9 @@ CONF_STATION: Final = "station"
 # whether it is asked for each month without a press of the button.
 CONF_PRICE_ENTITY: Final = "price_entity"
 CONF_AUTO_REIMBURSE: Final = "auto_reimburse"
+# What a price followed has to be in: an amount in another unit, cents or
+# per MWh, would be asked for as it stands.
+PRICE_UNITS: Final = frozenset({"EUR/kWh", "€/kWh"})
 # The electricity price integration, whose price sensors are followed.
 PRICE_DOMAIN: Final = "be_electricity_prices"
 

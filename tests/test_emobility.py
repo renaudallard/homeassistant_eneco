@@ -308,6 +308,10 @@ def test_the_month_of_a_card_label(label: str, month: tuple[int, int] | None) ->
         ("0.515982", {"snapshot_publication": "2026-07"}, Decimal("0.52")),
         ("0.515982", {"snapshot_stale": True}, None),
         ("unavailable", {}, None),
+        # Cents, or per MWh, would be asked for as they stand.
+        ("51.5982", {"unit_of_measurement": "c€/kWh"}, None),
+        ("515.982", {"unit_of_measurement": "EUR/MWh"}, None),
+        ("0.515982", {"unit_of_measurement": None}, None),
         ("nan", {}, None),
         ("-0.1", {}, None),
         ("cheap", {}, None),
@@ -317,7 +321,7 @@ async def test_the_price_rounded_up_once_it_is_this_months(
     hass: HomeAssistant, price: str, attributes: dict[str, Any], amount: Any
 ) -> None:
     """0.512 asks for 0.52, and only a price for this month is asked for."""
-    hass.states.async_set(PRICE, price, attributes)
+    hass.states.async_set(PRICE, price, {"unit_of_measurement": "EUR/kWh"} | attributes)
     proposal = propose(hass, PRICE, dt_util.now())
     assert proposal.amount == amount
     assert (proposal.reason is None) == (amount is not None)
@@ -341,7 +345,9 @@ async def test_what_is_trusted_in_the_night_of_the_first(
 ) -> None:
     """Before 06:00 on the 1st only a label naming this month is taken."""
     freezer.move_to("2026-09-01T01:00:00+00:00")
-    attributes = {} if label is None else {"snapshot_publication": label}
+    attributes = {"unit_of_measurement": "€/kWh"}
+    if label is not None:
+        attributes["snapshot_publication"] = label
     hass.states.async_set(PRICE, "0.515982", attributes)
     assert (propose(hass, PRICE, dt_util.now()).amount is not None) is ready
 
@@ -405,7 +411,13 @@ async def test_a_price_the_portal_has_is_not_looked_up_again(
 
     for age in range(5):
         hass.states.async_set(
-            PRICE, "0.515982", {"snapshot_publication": "august 2026", "age": age}
+            PRICE,
+            "0.515982",
+            {
+                "unit_of_measurement": "EUR/kWh",
+                "snapshot_publication": "august 2026",
+                "age": age,
+            },
         )
         await hass.async_block_till_done()
 
@@ -654,7 +666,13 @@ async def test_a_refusal_that_stays_is_not_tried_every_hour(
         freezer.tick(timedelta(hours=1))
         async_fire_time_changed(hass)
         hass.states.async_set(
-            PRICE, "0.515982", {"snapshot_publication": "august 2026", "age": hour}
+            PRICE,
+            "0.515982",
+            {
+                "unit_of_measurement": "EUR/kWh",
+                "snapshot_publication": "august 2026",
+                "age": hour,
+            },
         )
         await hass.async_block_till_done()
 
@@ -859,6 +877,43 @@ async def test_a_charge_station_is_set_up(hass: HomeAssistant, portal: Portal) -
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "station_configured"
+
+
+async def test_a_sensor_in_another_unit_is_refused(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """In the flow and in the options: a price in cents is no price per kWh."""
+    hass.states.async_set("sensor.cents", "51.6", {"unit_of_measurement": "c€/kWh"})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "emobility"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_PRICE_ENTITY: "sensor.cents", CONF_AUTO_REIMBURSE: True},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_PRICE_ENTITY: "not_a_price"}
+
+    set_price(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PRICE_ENTITY: PRICE, CONF_AUTO_REIMBURSE: True}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    result = await hass.config_entries.options.async_init(result["result"].entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_PRICE_ENTITY: "sensor.cents", CONF_AUTO_REIMBURSE: True},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_PRICE_ENTITY: "not_a_price"}
 
 
 async def test_a_login_with_no_charge_station(

@@ -518,8 +518,8 @@ time the price changes.
 1. **Credentials.** The email and password of your eMobility account, which is
    not the My Eneco one.
 2. **Charge station.** Only asked when the login has more than one.
-3. **Reimbursement.** The price sensor to follow, offered as the *Current
-   price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
+3. **Reimbursement.** The price sensor to follow, which has to be in EUR/kWh,
+   offered as the *Current price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
    entry when there is one, and whether to keep the reimbursement at the price
    without being asked.
 

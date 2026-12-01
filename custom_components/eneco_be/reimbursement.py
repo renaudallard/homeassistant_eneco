@@ -43,6 +43,7 @@ import unicodedata
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
     CONF_EMAIL,
     CONF_PASSWORD,
     STATE_UNAVAILABLE,
@@ -78,6 +79,7 @@ from .const import (
     DOMAIN,
     KIND_EMOBILITY,
     PRICE_DOMAIN,
+    PRICE_UNITS,
 )
 from .emobility_api import ChargeStation, EmobilityClient, Schedule, TariffChange
 
@@ -225,6 +227,8 @@ def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
         return Proposal(None, "the price sensor has no price")
     state = hass.states.get(entity_id)
     attributes = state.attributes if state is not None else {}
+    if attributes.get(ATTR_UNIT_OF_MEASUREMENT) not in PRICE_UNITS:
+        return Proposal(None, "the price sensor is not in EUR/kWh")
     if attributes.get(ATTR_STALE) is True:
         return Proposal(None, "the price sensor says its price is stale")
     label = str(attributes.get(ATTR_PUBLICATION) or "")

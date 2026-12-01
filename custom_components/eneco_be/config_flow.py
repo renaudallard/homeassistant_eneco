@@ -47,7 +47,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -73,6 +73,7 @@ from .const import (
     DOMAIN,
     KIND_EMOBILITY,
     PRICE_DOMAIN,
+    PRICE_UNITS,
     SUBENTRY_METER,
 )
 from .emobility_api import ChargeStation, EmobilityClient
@@ -109,6 +110,29 @@ def _price_sensor(hass: HomeAssistant) -> str | None:
         if item.platform == PRICE_DOMAIN and item.translation_key == "current_price":
             return item.entity_id
     return None
+
+
+def _price_errors(
+    hass: HomeAssistant, user_input: dict[str, Any] | None
+) -> dict[str, str]:
+    """Return an error on the price picker unless it names a price per kWh.
+
+    The unit is the one its state gives, or the registry's while it has no
+    state.
+    """
+    if user_input is None:
+        return {}
+    entity_id = user_input[CONF_PRICE_ENTITY]
+    state = hass.states.get(entity_id)
+    known = er.async_get(hass).async_get(entity_id)
+    unit = (
+        state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if state is not None
+        else known.unit_of_measurement
+        if known is not None
+        else None
+    )
+    return {} if unit in PRICE_UNITS else {CONF_PRICE_ENTITY: "not_a_price"}
 
 
 REIMBURSEMENT_SCHEMA = vol.Schema(
@@ -315,7 +339,8 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose the price to follow, and create the entry."""
-        if user_input is not None:
+        errors = _price_errors(self.hass, user_input)
+        if user_input is not None and not errors:
             return self.async_create_entry(
                 title=_emobility_title(self._credentials[CONF_EMAIL]),
                 data={
@@ -330,8 +355,9 @@ class EnecoConfigFlow(MeterSteps[ConfigFlowResult], ConfigFlow, domain=DOMAIN):
             step_id="reimbursement",
             data_schema=self.add_suggested_values_to_schema(
                 REIMBURSEMENT_SCHEMA,
-                {CONF_PRICE_ENTITY: suggested} if suggested else None,
+                user_input or ({CONF_PRICE_ENTITY: suggested} if suggested else None),
             ),
+            errors=errors,
         )
 
     @override
@@ -588,11 +614,13 @@ class EnecoOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the price followed, or whether it is asked for on its own."""
-        if user_input is not None:
+        errors = _price_errors(self.hass, user_input)
+        if user_input is not None and not errors:
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="reimbursement",
             data_schema=self.add_suggested_values_to_schema(
-                REIMBURSEMENT_SCHEMA, self.config_entry.options
+                REIMBURSEMENT_SCHEMA, user_input or self.config_entry.options
             ),
+            errors=errors,
         )

@@ -117,7 +117,8 @@
       "no_accounts": "Connexion réussie, mais aucun compte Eneco pouvant encoder des relevés n'est lié à ces identifiants.",
       "cannot_connect": "Impossible de joindre le portail Eneco.",
       "meters_configured": "Tous les compteurs à cette adresse sont déjà configurés.",
-      "no_stations": "Connexion réussie, mais ces identifiants n'ont aucune borne de recharge."
+      "no_stations": "Connexion réussie, mais ces identifiants n'ont aucune borne de recharge.",
+      "not_a_price": "Ce capteur n'est pas un prix en EUR/kWh."
     },
     "abort": {
       "accounts_missing": "Cette connexion n'a pas accès au compte de chaque compteur configuré. Supprimez d'abord ces compteurs, ou connectez-vous avec la connexion à laquelle ils appartiennent.",
@@ -224,6 +225,9 @@
           "auto_reimburse": "Dès que le capteur a le prix du mois, et à nouveau quand ce prix est corrigé, le demander à partir de ce jour, sauf si le portail l'a déjà. Une demande par jour au plus. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
         }
       }
+    },
+    "error": {
+      "not_a_price": "Ce capteur n'est pas un prix en EUR/kWh."
     }
   },
   "entity": {

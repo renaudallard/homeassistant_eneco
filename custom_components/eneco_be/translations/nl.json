@@ -117,7 +117,8 @@
       "no_accounts": "Aangemeld, maar deze login heeft geen Eneco-account dat meterstanden kan doorgeven.",
       "cannot_connect": "Kan het Eneco-portaal niet bereiken.",
       "meters_configured": "Elke meter op dit adres is al ingesteld.",
-      "no_stations": "Aangemeld, maar deze login heeft geen laadpaal."
+      "no_stations": "Aangemeld, maar deze login heeft geen laadpaal.",
+      "not_a_price": "Deze sensor is geen prijs in EUR/kWh."
     },
     "abort": {
       "accounts_missing": "Deze login heeft geen toegang tot het account van elke ingestelde meter. Verwijder die meters eerst, of meld je aan met de login waartoe ze behoren.",
@@ -224,6 +225,9 @@
           "auto_reimburse": "Zodra de sensor de prijs van de maand heeft, en opnieuw wanneer die prijs wordt verbeterd, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Hoogstens één aanvraag per dag. Op een sensor die de maand van zijn prijs niet vermeldt, wordt gewacht tot 06:00 op de 1e. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
         }
       }
+    },
+    "error": {
+      "not_a_price": "Deze sensor is geen prijs in EUR/kWh."
     }
   },
   "entity": {
