@@ -313,6 +313,10 @@
           "request_failed": "De terugbetaling kon niet worden gewijzigd: {error}"
         }
       }
+    },
+    "price_sensor_missing": {
+      "title": "De prijssensor van de laadpaal is weg",
+      "description": "De prijssensor `{entity}` die deze laadpaal volgt, bestaat niet meer, dus de terugbetaling wordt niet langer op de prijs gehouden. Kies een andere onder Configureren, bij het item van de laadpaal."
     }
   }
 }

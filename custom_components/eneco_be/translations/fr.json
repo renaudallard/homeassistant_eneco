@@ -313,6 +313,10 @@
           "request_failed": "Le remboursement n'a pas pu être modifié : {error}"
         }
       }
+    },
+    "price_sensor_missing": {
+      "title": "Le capteur de prix de la borne de recharge a disparu",
+      "description": "Le capteur de prix `{entity}` que suit cette borne de recharge n'existe plus, son remboursement n'est donc plus maintenu au prix. Choisissez-en un autre sous Configurer, dans l'entrée de la borne de recharge."
     }
   }
 }

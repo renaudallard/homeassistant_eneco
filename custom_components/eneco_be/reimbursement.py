@@ -49,7 +49,13 @@ from homeassistant.const import (
     STATE_UNKNOWN,
     Platform,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CoreState,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryError,
@@ -58,6 +64,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -305,6 +312,11 @@ def issue_id(entry_id: str, now: datetime) -> str:
     return f"{issue_prefix(entry_id)}{now:%Y-%m}"
 
 
+def sensor_issue_id(entry_id: str) -> str:
+    """Return the id of the card saying the price sensor followed is gone."""
+    return f"price_sensor_missing_{entry_id}"
+
+
 class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
     """Read the reimbursement of a charge station and keep it at the price."""
 
@@ -512,6 +524,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         cannot be read, the card stays as it is: deleted, one the user
         ignored would come back fresh within the month.
         """
+        self._async_review_sensor()
         now = dt_util.now()
         entry_id = self.config_entry.entry_id
         current = issue_id(entry_id, now)
@@ -544,6 +557,34 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
                 "current": str(data.station.amount),
             },
             data={"entry_id": self.config_entry.entry_id},
+        )
+
+    @callback
+    def _async_review_sensor(self) -> None:
+        """Raise a card when the price sensor followed is gone.
+
+        Renamed or removed, it leaves nothing to follow, and nothing would
+        say so. Gone is no state and no entry in the registry, once Home
+        Assistant runs: while it starts, a sensor has no state yet.
+        """
+        if self.hass.state is not CoreState.running:
+            return
+        card = sensor_issue_id(self.config_entry.entry_id)
+        if (
+            self.hass.states.get(self.price_entity) is not None
+            or er.async_get(self.hass).async_get(self.price_entity) is not None
+        ):
+            ir.async_delete_issue(self.hass, DOMAIN, card)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            card,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="price_sensor_missing",
+            translation_placeholders={"entity": self.price_entity},
         )
 
     def _fail(self, now: datetime, error: str) -> None:
@@ -596,6 +637,13 @@ async def async_setup_emobility(
         coordinator.async_add_listener(coordinator.async_review_issue)
     )
     coordinator.async_review_issue()
+
+    @callback
+    def _started(_hass: HomeAssistant) -> None:
+        # Only now can a sensor with no state be told from one still loading.
+        coordinator.async_review_issue()
+
+    entry.async_on_unload(async_at_started(hass, _started))
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
@@ -609,7 +657,10 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _async_delete_cards(hass: HomeAssistant, entry_id: str) -> None:
     """Take down every card of an entry."""
     for domain, other in list(ir.async_get(hass).issues):
-        if domain == DOMAIN and other.startswith(issue_prefix(entry_id)):
+        if domain == DOMAIN and (
+            other.startswith(issue_prefix(entry_id))
+            or other == sensor_issue_id(entry_id)
+        ):
             ir.async_delete_issue(hass, DOMAIN, other)
 
 

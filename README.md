@@ -584,6 +584,10 @@ here or on the portal itself, when keeping it at the price is switched
 back on, and when the entry is disabled or removed. Each month has its own card: one you ignore stays out of sight for that
 month and comes back the next if the reimbursement is still behind.
 
+If the price sensor followed is renamed or removed, nothing can be followed
+any more: a repair card names it until another is chosen under *Configure*, or
+it is back.
+
 The entry is titled `eMobility` and the masked email, and its diagnostics
 leave out the email address, the password and the charge station id. If the
 login stops listing the charge station, the entry fails to set up and says so,

@@ -313,6 +313,10 @@
           "request_failed": "Die Erstattung konnte nicht geändert werden: {error}"
         }
       }
+    },
+    "price_sensor_missing": {
+      "title": "Der Preissensor der Ladestation ist verschwunden",
+      "description": "Der Preissensor `{entity}`, dem diese Ladestation folgt, existiert nicht mehr, ihre Erstattung wird daher nicht mehr beim Preis gehalten. Wählen Sie unter Konfigurieren im Eintrag der Ladestation einen anderen."
     }
   }
 }

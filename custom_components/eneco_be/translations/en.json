@@ -313,6 +313,10 @@
           "request_failed": "The reimbursement could not be changed: {error}"
         }
       }
+    },
+    "price_sensor_missing": {
+      "title": "The price sensor of the charge station is gone",
+      "description": "The price sensor `{entity}` this charge station follows no longer exists, so its reimbursement is not kept at the price any more. Choose another under Configure, on the entry of the charge station."
     }
   }
 }

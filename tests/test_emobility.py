@@ -1136,6 +1136,44 @@ async def test_a_disabled_entry_takes_its_card_down_and_a_reload_does_not(
     assert card(hass) is None
 
 
+async def test_a_price_sensor_that_is_gone_is_told(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Renamed or removed, it would leave nothing followed and nothing said."""
+    entry = emobility_entry()
+    await setup(hass, entry)
+    missing = f"price_sensor_missing_{entry.entry_id}"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, missing)
+    assert issue is not None
+    assert issue.translation_placeholders == {"entity": PRICE}
+    assert portal.posted == []
+
+    set_price(hass)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, missing) is None
+    assert portal.posted == [request(0.52)]
+
+    # Gone again, the card goes with the entry.
+    hass.states.async_remove(PRICE)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, missing) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, missing) is None
+
+
+async def test_a_price_sensor_still_loading_is_not_taken_for_gone(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Known to the registry with no state yet, as while its integration loads."""
+    price_entry(hass, bands=False)
+    entry = emobility_entry()
+    await setup(hass, entry)
+
+    missing = f"price_sensor_missing_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, missing) is None
+
+
 async def test_an_ignored_card_comes_back_next_month(
     hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
 ) -> None:
