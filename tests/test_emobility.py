@@ -743,6 +743,29 @@ async def test_a_station_no_longer_listed_is_not_set_up_again_and_again(
     assert portal.sign_ins == 1
 
 
+async def test_what_okta_says_is_cut_short(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A refusal is shown in the interface: one line, and not a page of it."""
+    aioclient_mock.post(
+        f"{OKTA_HOST}/api/v1/authn",
+        status=401,
+        json={
+            "errorSummary": "Authentication failed\n![x](https://e.example/p) " * 200
+        },
+    )
+    session = aioclient_mock.create_session(hass.loop)
+    client = EmobilityClient(session, EMAIL, PASSWORD)
+
+    with pytest.raises(EnecoAuthError) as raised:
+        await client.async_login()
+    await session.close()
+
+    assert client.refused
+    assert len(str(raised.value)) == 200
+    assert "\n" not in str(raised.value)
+
+
 @pytest.fixture
 async def session(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker

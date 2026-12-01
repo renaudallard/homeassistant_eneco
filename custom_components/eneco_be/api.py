@@ -87,6 +87,7 @@ _SIGNED_OUT: Final = frozenset({HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN})
 _CODE_RE: Final = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+")
 _FIELD_RE: Final = re.compile(r"[$\[\]\d_.]*[A-Za-z][$\[\]\w.]*", re.ASCII)
 _MAX_NAME: Final = 100
+_MAX_SAID: Final = 200
 _MAX_REASONS: Final = 8
 
 # Wire values of TimeframeTypeCodeDto, mapped to stable keys used for storage.
@@ -321,6 +322,15 @@ def _is_name(value: Any, shape: re.Pattern[str]) -> bool:
     )
 
 
+def _said(value: object) -> str:
+    """Return what Okta said as one short line.
+
+    It is shown in the interface, in a repair and in the log, and a reply
+    is as long as its sender likes.
+    """
+    return " ".join(str(value).split())[:_MAX_SAID]
+
+
 async def okta_session_token(
     session: aiohttp.ClientSession, host: str, email: str, password: str
 ) -> str:
@@ -351,7 +361,7 @@ async def okta_session_token(
                 HTTPStatus.BAD_REQUEST,
             ):
                 raise EnecoRefusedError(
-                    payload.get("errorSummary", "credentials rejected")
+                    _said(payload.get("errorSummary", "credentials rejected"))
                     if isinstance(payload, dict)
                     else "credentials rejected"
                 )
@@ -364,7 +374,7 @@ async def okta_session_token(
     status = payload.get("status") if isinstance(payload, dict) else None
     if status != "SUCCESS":
         raise EnecoRefusedError(
-            f"Okta requires an interactive sign in (status {status})"
+            f"Okta requires an interactive sign in (status {_said(status)})"
         )
     token = payload.get("sessionToken")
     if not token:
