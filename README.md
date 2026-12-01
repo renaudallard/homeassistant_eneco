@@ -645,17 +645,26 @@ followed all the same.
 Off by default, as it keeps where a car stood to the coordinates. With *Put
 the charges on the map* ticked in the options, each charge of the last 30
 days becomes a point on the map: a `geo_location` entity named by the card
-and when the charge began, such as
-`geo_location.card_6789_2026_08_12_11_10`, with the `card`, `started`,
+and when the charge began, such as `6789 12/08/2026 11:10`
+(`geo_location.6789_12_08_2026_11_10`), with the `card`, `day`, `started`,
 `ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city`, `at_home`
-and `company_card` as attributes, and its distance from home as its state. To see them, add a
-*Map* card with:
+and `company_card` as attributes, and its distance from home as its state.
+
+Home Assistant's own *Map* dashboard shows them, but labels a marker with the
+first letters of the name, which tell nothing here. To read the card on each
+marker, add a *Map* card with:
 
 ```yaml
 type: map
 geo_location_sources:
-  - eneco_be
+  - source: eneco_be
+    label_mode: attribute
+    attribute: card
 ```
+
+With `attribute: day` a marker reads the day and month of the charge instead,
+such as `12/08`. A marker shows one of the two; its name, with the card, the
+date and the time, comes up when it is pointed at or opened.
 
 A point comes with the read that first lists its charge and goes once the
 charge is over 30 days old; at most the 50 newest of a card are shown.

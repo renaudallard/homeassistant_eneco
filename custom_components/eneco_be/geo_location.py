@@ -110,8 +110,11 @@ class ChargeLocation(GeolocationEvent):
         self._at_home = at_home
         self._company = company
         started = dt_util.parse_datetime(session.started)
-        when = f"{dt_util.as_local(started):%Y-%m-%d %H:%M}" if started else ""
-        self._attr_name = f"Card {card_tail(card)} {when}".rstrip()
+        began = dt_util.as_local(started) if started else None
+        when = f"{began:%d/%m/%Y %H:%M}" if began else ""
+        self._attr_name = f"{card_tail(card)} {when}".rstrip()
+        # Short enough to be the label of a marker, which a time is not.
+        self._day = f"{began:%d/%m}" if began else None
         self._attr_latitude = session.latitude
         self._attr_longitude = session.longitude
         # From home, which is what the state of such an entity is.
@@ -134,6 +137,7 @@ class ChargeLocation(GeolocationEvent):
         session = self._session
         return {
             "card": card_tail(self._card),
+            "day": self._day,
             "started": session.started,
             "ended": session.stopped,
             "energy_kwh": None if session.energy is None else float(session.energy),

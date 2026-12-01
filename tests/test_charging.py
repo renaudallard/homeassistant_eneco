@@ -556,7 +556,8 @@ async def test_an_entry_from_before_the_option_reads_them(
 def on_the_map(hass: HomeAssistant) -> list[State]:
     """Return the charges the map shows, oldest first."""
     return sorted(
-        hass.states.async_all("geo_location"), key=lambda state: state.entity_id
+        hass.states.async_all("geo_location"),
+        key=lambda state: state.attributes["started"],
     )
 
 
@@ -569,11 +570,14 @@ async def test_the_charges_are_put_on_the_map(
     await setup(hass, reading(**{CONF_MAP_CHARGES: True}))
 
     point, at_home = on_the_map(hass)
-    assert at_home.entity_id == "geo_location.card_6789_2026_08_20_17_48"
+    assert at_home.entity_id == "geo_location.6789_20_08_2026_17_48"
     assert at_home.attributes["at_home"] is True
     assert at_home.attributes["energy_kwh"] == 24.269
     assert point.attributes["at_home"] is False
-    assert point.entity_id == "geo_location.card_6789_2026_08_12_11_10"
+    assert point.entity_id == "geo_location.6789_12_08_2026_11_10"
+    # Named for a reader, in local time, and with a day short enough for a marker.
+    assert point.name == "6789 12/08/2026 11:10"
+    assert point.attributes["day"] == "12/08"
     assert point.attributes["source"] == DOMAIN
     assert point.attributes["latitude"] == 50.12346
     assert point.attributes["longitude"] == 4.34568
@@ -585,6 +589,20 @@ async def test_the_charges_are_put_on_the_map(
     assert point.attributes["city"] == "Namur"
     # The state of such an entity is how far it is from home.
     assert float(point.state) > 0
+
+
+async def test_a_charge_begun_late_is_named_by_the_day_it_was_here(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The portal tells the time in UTC, where it was still the day before."""
+    late = charge("2026-08-19T22:30:00Z", "2026-08-20T04:00:00Z", 30.0, 13.2)
+    portal.cards = {CARD: [late], SPARE: []}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True}))
+
+    (point,) = on_the_map(hass)
+    assert point.name == "6789 20/08/2026 00:30"
+    assert point.attributes["day"] == "20/08"
 
 
 async def test_nothing_is_on_the_map_unless_asked_for(
