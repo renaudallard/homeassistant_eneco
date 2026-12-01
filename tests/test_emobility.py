@@ -89,6 +89,7 @@ class Portal:
         self.minimum = 0.10
         self.maximum = 0.99
         self.can_update = True
+        self.dynamic = False
         self.schedule: dict[str, Any] = {
             "run_date": None,
             "reimbursement_amount": None,
@@ -139,7 +140,7 @@ class Portal:
                     "max_tariff": self.maximum,
                     "min_tariff": self.minimum,
                     "segment_code": "RP",
-                    "is_dynamic": False,
+                    "is_dynamic": self.dynamic,
                 },
             }
             return AiohttpClientMockResponse(
@@ -590,7 +591,20 @@ async def test_the_button_says_why_it_cannot(
     ("change", "error"),
     [
         ({"maximum": 0.50}, "outside what the portal accepts"),
+        ({"minimum": 0.60}, "outside what the portal accepts"),
         ({"can_update": False}, "does not let this reimbursement be changed"),
+        ({"dynamic": True}, "reimbursed on a dynamic tariff"),
+        (
+            {
+                "schedule": {
+                    "run_date": "2026-09-14T22:00:00.000Z",
+                    "reimbursement_amount": None,
+                    "set_dynamic": True,
+                    "procurement_fee": 0.02,
+                }
+            },
+            "switch to the dynamic tariff is waiting",
+        ),
     ],
 )
 async def test_a_reimbursement_the_portal_refuses_is_not_sent(
@@ -604,6 +618,7 @@ async def test_a_reimbursement_the_portal_refuses_is_not_sent(
     await setup(hass, entry)
 
     assert portal.posted == []
+    assert portal.patched == []
     assert state_of(hass, REIMBURSEMENT).state == "0.44"
     assert error in state_of(hass, LAST_REQUEST).attributes["last_error"]
     assert entry.runtime_data.handled == {}

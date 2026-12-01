@@ -87,6 +87,8 @@ class Schedule:
 
     run_date: str
     amount: Decimal | None
+    # A switch to the dynamic tariff, which has no amount.
+    dynamic: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,6 +311,7 @@ class EmobilityClient:
         return Schedule(
             run_date=str(data["run_date"]),
             amount=_amount(data.get("reimbursement_amount")),
+            dynamic=data.get("set_dynamic") is True,
         )
 
     async def async_get_last_change(self, station: str) -> TariffChange | None:

@@ -447,6 +447,9 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             problem = "the portal does not let this reimbursement be changed"
         elif station.dynamic:
             problem = "the charge station is reimbursed on a dynamic tariff"
+        elif data.schedule is not None and data.schedule.dynamic:
+            # Replacing it would undo a choice made on the portal.
+            problem = "a switch to the dynamic tariff is waiting on the portal"
         elif (station.minimum is not None and amount < station.minimum) or (
             station.maximum is not None and amount > station.maximum
         ):
@@ -502,6 +505,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             and (
                 not data.station.can_update
                 or data.station.dynamic
+                or (data.schedule is not None and data.schedule.dynamic)
                 or (amount is not None and held(data, amount))
             )
         ):

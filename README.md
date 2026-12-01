@@ -552,8 +552,8 @@ portal has not processed yet and shows only in its history, as with a change
 made by hand that morning, and only then the current reimbursement: an amount
 the portal is about to leave is asked for again. A change already waiting is replaced rather than added to. An amount
 outside the bounds the portal states, a reimbursement the portal does not let
-you change, or one on its dynamic tariff is not sent, and the reason shows on
-the last request sensor.
+you change, or one on its dynamic tariff or about to switch to it is not
+sent, and the reason shows on the last request sensor.
 
 The charge station gets a device with:
 
