@@ -733,6 +733,8 @@ async def session(
     "location",
     [
         "https://elsewhere.example/login?code=c0de&state={state}",
+        "https://[::1/login?code=c0de&state={state}",
+        "https://my.eneco-emobility.com:99999/login?code=c0de&state={state}",
         f"{REDIRECT_URI}?code=c0de&state=other",
         f"{REDIRECT_URI}?error=login_required&state={{state}}",
         f"{REDIRECT_URI}?state={{state}}",

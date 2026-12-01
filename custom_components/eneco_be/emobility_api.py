@@ -238,8 +238,13 @@ class EmobilityClient:
             ) from None
         if status != HTTPStatus.FOUND:
             raise EnecoAuthError(f"Okta did not authorize the sign in (HTTP {status})")
-        target = URL(location)
-        if str(target.with_query(None).with_fragment(None)) != REDIRECT_URI:
+        try:
+            target = URL(location)
+            where = str(target.with_query(None).with_fragment(None))
+        except ValueError:
+            # yarl refuses a host or a port it cannot read.
+            raise EnecoAuthError("Okta redirected somewhere unexpected") from None
+        if where != REDIRECT_URI:
             raise EnecoAuthError("Okta redirected somewhere unexpected")
         if target.query.get("state") != state:
             raise EnecoAuthError("Okta answered for another sign in")
