@@ -116,6 +116,8 @@ class Portal:
         self.sign_ins = 0
         # The status a change request is answered with, while not 200.
         self.post_status = 200
+        # Whether the stations stop being listed once a request was made.
+        self.reads_fail_after_request = False
 
     def register(self, mocker: AiohttpClientMocker) -> None:
         """Register every call the integration makes."""
@@ -140,6 +142,8 @@ class Portal:
         async def products(
             method: str, url: URL, data: Any
         ) -> AiohttpClientMockResponse:
+            if self.reads_fail_after_request and self.posted:
+                return AiohttpClientMockResponse(method, url, status=500)
             station = {
                 "id": STATION,
                 "name": "Home",
@@ -599,6 +603,24 @@ async def test_switched_off_only_the_button_asks(
         "button", "press", {"entity_id": BUTTON}, blocking=True
     )
     assert len(portal.posted) == 1
+
+
+async def test_a_request_made_is_no_failure_when_the_read_after_it_fails(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The press went through; only showing what the portal has now did not."""
+    portal.reads_fail_after_request = True
+    set_price(hass)
+    await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: False}))
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": BUTTON}, blocking=True
+    )
+
+    assert portal.posted == [request(0.52)]
+    last = state_of(hass, LAST_REQUEST)
+    assert last.attributes["amount"] == "0.52"
+    assert last.attributes["last_error"] is None
 
 
 async def test_the_button_says_why_it_cannot(

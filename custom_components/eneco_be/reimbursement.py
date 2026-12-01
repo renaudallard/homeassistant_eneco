@@ -442,7 +442,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
                 if self._due(now):
                     try:
                         if await self._async_request(data, now):
-                            data = await self._async_read()
+                            data = await self._async_read_again(data)
                     except EnecoAuthError:
                         raise
                     except EnecoError:
@@ -473,6 +473,18 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         last_change = await self.client.async_get_last_change(self.station_id)
         return ReimbursementData(station, schedule, last_change)
 
+    async def _async_read_again(self, data: ReimbursementData) -> ReimbursementData:
+        """Read the portal after a request, to show what it has now.
+
+        The request went through: a read failing here does not make it a
+        failure, and what was read before it stands until the next read.
+        """
+        try:
+            return await self._async_read()
+        except EnecoError as err:
+            _LOGGER.debug("Could not read the portal after the request: %s", err)
+            return data
+
     async def async_request_now(self) -> None:
         """Ask for the proposed reimbursement now, even a second time a day.
 
@@ -484,7 +496,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             failure: EnecoError | None = None
             try:
                 if await self._async_request(data, dt_util.now(), manual=True):
-                    data = await self._async_read()
+                    data = await self._async_read_again(data)
             except EnecoError as err:
                 failure = err
             self.async_set_updated_data(
