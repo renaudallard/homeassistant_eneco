@@ -50,7 +50,11 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryError,
+    ConfigEntryNotReady,
+)
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
@@ -150,6 +154,10 @@ def _iso_month(label: str) -> tuple[int, int] | None:
     """
     match = _ISO_MONTH_RE.search(label[:_MAX_LABEL])
     return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+class StationGoneError(EnecoError):
+    """The login works, and its charge station is not listed any more."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,6 +416,10 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             if self.client.refused:
                 raise ConfigEntryAuthFailed(str(err)) from err
             raise UpdateFailed(str(err)) from err
+        except StationGoneError as err:
+            # No later try brings it back: setting up is not tried again
+            # every few minutes, each time signing in.
+            raise ConfigEntryError(str(err)) from err
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
         return ReimbursementData(
@@ -419,7 +431,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         stations = await self.client.async_get_stations()
         station = next((s for s in stations if s.identifier == self.station_id), None)
         if station is None:
-            raise EnecoConnectionError("the login no longer lists the charge station")
+            raise StationGoneError("the login no longer lists the charge station")
         schedule = await self.client.async_get_schedule(self.station_id)
         last_change = await self.client.async_get_last_change(self.station_id)
         return ReimbursementData(station, schedule, last_change)

@@ -585,7 +585,9 @@ back on. Each month has its own card: one you ignore stays out of sight for that
 month and comes back the next if the reimbursement is still behind.
 
 The entry is titled `eMobility` and the masked email, and its diagnostics
-leave out the email address, the password and the charge station id.
+leave out the email address, the password and the charge station id. If the
+login stops listing the charge station, the entry fails to set up and says so,
+without trying again by itself.
 
 ## Upgrading from 0.3 or earlier
 

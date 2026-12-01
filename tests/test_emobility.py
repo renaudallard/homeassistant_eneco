@@ -695,6 +695,30 @@ async def test_a_refused_password_asks_for_a_new_one(
     assert flow["context"]["source"] == "reauth"
 
 
+async def test_a_station_no_longer_listed_is_not_set_up_again_and_again(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Signed in, the station is gone for good: no sign in every few minutes."""
+    aioclient_mock.post(
+        f"{API_BASE}/products/get-products/",
+        json={"value": {"data": {"chargeStations": [{"id": "ENE9999999"}]}}},
+    )
+    portal = Portal()
+    portal.register(aioclient_mock)
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    for _ in range(6):
+        freezer.tick(timedelta(minutes=10))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert portal.sign_ins == 1
+
+
 @pytest.fixture
 async def session(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
