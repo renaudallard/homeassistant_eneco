@@ -149,7 +149,13 @@ class StationStatusSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
     @property
     @override
     def native_value(self) -> str | None:
-        """Return the state, or none for one this integration has no word for."""
+        """Return the state, or none for one this integration has no word for.
+
+        Available once the charge a busy state stood for has ended: the
+        portal can leave the state behind.
+        """
+        if self._uid in self.coordinator.data.ended:
+            return "available"
         evse = self._evse
         status = evse.status.lower() if evse is not None else ""
         return status if status in STATUSES else None
@@ -157,11 +163,17 @@ class StationStatusSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return since when the state holds, and since when it draws nothing."""
+        """Return since when the state holds, and since when it draws nothing.
+
+        And what the portal itself says, with the end of the charge that
+        tells otherwise, when the state shown is not the portal's.
+        """
         evse = self._evse
         return {
             "last_updated": evse.last_updated if evse else None,
             "idle_since": evse.idle_since if evse else None,
+            "portal_status": evse.status.lower() if evse else None,
+            "charge_ended": self.coordinator.data.ended.get(self._uid),
         }
 
 

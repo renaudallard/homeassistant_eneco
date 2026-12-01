@@ -458,6 +458,16 @@ A search over more than a year is refused: 365 days answered, 366 gave HTTP 400 
 `{"errors": [{"errorField": "EndDate", ...}], "hasErrors": true}` saying the end date must
 be at most a year after the start. A window lying years back is answered like any other.
 
-`POST /cdrs/evse/search` with `StartDate`, `EndDate` and `EvseUid` lists the charges at a
-charge point instead (`total_energy` and `total_reimbursement_cost` as strings); the
-integration does not use it.
+`POST /cdrs/evse/search` with `StartDate`, `EndDate` (ISO, UTC, as JavaScript prints
+them) and `EvseUid` lists the charges at a charge point instead, whatever the card:
+`{"data": [...]}` with `start_date_time`, `stop_date_time`, and `total_energy` and
+`total_reimbursement_cost` as strings.
+
+The status of a charge point can be left behind. On 2026-12-01 at 11:47 UTC it still read
+`CHARGING` with `last_updated` 2026-11-30T17:49:05Z, the moment a charge began, while
+that charge was listed as ended at 22:03:58Z and the car had been unplugged the evening
+before, the card not scanned at the end. Both `get-products` and
+`/chargestation/evse/{evseUid}` gave the same, and the page shows the field as it is. The
+integration takes a busy status for over once a charge at the charge point ended after
+`last_updated`. The station object has a `status` of its own that read `AVAILABLE` then;
+whether it follows the charge point or only says the product is active is *unverified*.

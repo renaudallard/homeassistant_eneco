@@ -40,7 +40,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import EnecoAuthError, EnecoError
+from .api import EnecoAuthError, EnecoConnectionError, EnecoError
 from .const import DOMAIN
 from .emobility_api import ChargeSession, EmobilityClient, Evse
 
@@ -59,12 +59,21 @@ LATER_LOOK: Final = timedelta(days=31)
 MARGIN: Final = timedelta(days=1)
 
 
+# The states of a charge point with a car on it.
+BUSY: Final = frozenset(
+    {"charging", "suspendedev", "suspendedevse", "finishing", "occupied"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ChargingData:
     """The charge points of the station, and the last charge of each card."""
 
     evses: tuple[Evse, ...]
     sessions: dict[str, ChargeSession | None]
+    # By charge point, when the charge ended that its busy status never
+    # followed: the portal has left one charging hours after the car was gone.
+    ended: dict[str, str]
 
 
 class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
@@ -133,6 +142,11 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
                 ):
                     self._last[card.identifier] = found
                 sessions[card.identifier] = self._last.get(card.identifier)
+            ended = {
+                evse.uid: stop
+                for evse in station.evses
+                if (stop := await self._async_ended(evse, until)) is not None
+            }
         except EnecoAuthError as err:
             if self.client.refused:
                 raise ConfigEntryAuthFailed(str(err)) from err
@@ -140,4 +154,27 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
         self.read = True
-        return ChargingData(station.evses, sessions)
+        return ChargingData(station.evses, sessions, ended)
+
+    async def _async_ended(self, evse: Evse, until: datetime) -> str | None:
+        """Return when the charge a busy status stands for ended, if it has.
+
+        The portal sets a charge point to charging as a charge begins, and
+        has been seen to leave it there once the car was unplugged. A charge
+        there that ended after the status was last updated says it is over.
+        Not being able to ask leaves the status as the portal gives it.
+        """
+        updated = (
+            dt_util.parse_datetime(evse.last_updated) if evse.last_updated else None
+        )
+        if evse.status.lower() not in BUSY or updated is None:
+            return None
+        try:
+            stop = await self.client.async_get_last_stop(
+                evse.uid, max(updated - MARGIN, until - MAX_WINDOW), until
+            )
+        except EnecoConnectionError as err:
+            _LOGGER.debug("Could not read the charges at the station: %s", err)
+            return None
+        stopped = dt_util.parse_datetime(stop) if stop else None
+        return stop if stopped is not None and stopped > updated else None

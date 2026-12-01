@@ -222,13 +222,14 @@ def _answered(payload: Any, status: int) -> int:
     return status
 
 
-def run_date(day: datetime) -> str:
-    """Return the run date the reimbursement page sends for a local midnight.
+def js_time(moment: datetime) -> str:
+    """Return a moment in UTC the way JavaScript prints one.
 
-    The page sends the midnight of the chosen day in the browser's zone, in
-    UTC, as JavaScript prints it: 2026-11-30T23:00:00.000Z for 1 December.
+    The page sends its dates so: the run date of a change is the midnight of
+    the chosen day in the browser's zone, 2026-11-30T23:00:00.000Z for
+    1 December.
     """
-    utc = day.astimezone(UTC)
+    utc = moment.astimezone(UTC)
     return utc.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -444,6 +445,32 @@ class EmobilityClient:
             return None
         return _session(max(dated, key=lambda row: row["start_date_time"]))
 
+    async def async_get_last_stop(
+        self, evse: str, start: datetime, end: datetime
+    ) -> str | None:
+        """Return when the newest charge at a charge point ended, if any did.
+
+        Whatever card made it. A charge still going has no end to list.
+        """
+        payload = await self._async_api(
+            "POST",
+            "/cdrs/evse/search",
+            "charges at the station",
+            {"StartDate": js_time(start), "EndDate": js_time(end), "EvseUid": evse},
+            raw=True,
+        )
+        # This one answers {"data": [...]}.
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            raise EnecoConnectionError("the e-mobility portal sent no charges")
+        # ISO times in UTC, all written alike, so they sort as text.
+        stops = [
+            row["stop_date_time"]
+            for row in rows[:_MAX_SESSIONS]
+            if isinstance(row, dict) and isinstance(row.get("stop_date_time"), str)
+        ]
+        return _text(max(stops, default=None))
+
     async def async_get_schedule(self, station: str) -> Schedule | None:
         """Return the change of the reimbursement waiting for its day, if any.
 
@@ -496,7 +523,7 @@ class EmobilityClient:
         """
         body = {
             "reimbursement_amount": float(amount),
-            "run_date": run_date(day),
+            "run_date": js_time(day),
             "set_dynamic": False,
         }
         if replace:

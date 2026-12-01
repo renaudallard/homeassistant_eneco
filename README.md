@@ -604,7 +604,12 @@ charge card of the login, at home or anywhere else:
 
 Each card is a device of its own, named by the last characters of its number.
 A station with several charge points gets a numbered status for each;
-`idle_since` says since when the car draws nothing. Charges are listed once billed, so one made
+`idle_since` says since when the car draws nothing. The portal has been seen
+to leave a charge point *charging* long after the car was unplugged. So
+while it gives a busy status, the charges made at the charge point are read
+too: one that ended after the status was last updated means the car is gone,
+and the sensor shows *available*, with the portal's own word in
+`portal_status` and the end of that charge in `charge_ended`. Charges are listed once billed, so one made
 away from home can show hours or days late. Where a car stood is kept by the
 name and the city of the place only, never the street or the coordinates,
 and the diagnostics name no card and no place. A card the login gains gets

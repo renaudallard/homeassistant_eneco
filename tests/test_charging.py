@@ -194,6 +194,94 @@ async def test_a_status_with_no_word_here_is_unknown(
     assert state_of(hass, STATUS).state == "unknown"
 
 
+def station_charge(started: str, stopped: str | None) -> dict[str, Any]:
+    """Return a charge the way the portal lists it for a charge point."""
+    return {
+        "id": "698F00000000000000000000000000AA",
+        "start_date_time": started,
+        "stop_date_time": stopped,
+        "total_energy": "24.269",
+        "total_reimbursement_cost": "10.68",
+    }
+
+
+async def test_a_status_left_charging_after_the_car_went_is_put_right(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Charging since 15:49 for the portal; the charge begun then ended at 18:03."""
+    portal.station_charges = [
+        station_charge("2026-08-19T08:00:00Z", "2026-08-19T11:00:00Z"),
+        station_charge("2026-08-21T15:48:56Z", "2026-08-21T18:03:58Z"),
+    ]
+    set_price(hass)
+    await setup(hass, reading())
+
+    status = state_of(hass, STATUS)
+    assert status.state == "available"
+    assert status.attributes["portal_status"] == "charging"
+    assert status.attributes["charge_ended"] == "2026-08-21T18:03:58Z"
+    assert status.attributes["last_updated"] == "2026-08-21T15:49:05Z"
+    # Asked from a day before the status was set, in UTC as the page does.
+    assert portal.station_searches == [
+        {
+            "StartDate": "2026-08-20T15:49:05.000Z",
+            "EndDate": "2026-08-22T19:00:00.000Z",
+            "EvseUid": EVSE,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "charges",
+    [
+        [],
+        # The one before: ended before the status was set.
+        [station_charge("2026-08-19T08:00:00Z", "2026-08-19T11:00:00Z")],
+        # Still going: no end.
+        [station_charge("2026-08-21T15:48:56Z", None)],
+    ],
+)
+async def test_a_charge_still_going_is_charging(
+    hass: HomeAssistant, portal: Portal, charges: list[dict[str, Any]]
+) -> None:
+    """No charge ended since the status was set: it stands."""
+    portal.station_charges = charges
+    set_price(hass)
+    await setup(hass, reading())
+
+    status = state_of(hass, STATUS)
+    assert status.state == "charging"
+    assert status.attributes["charge_ended"] is None
+
+
+async def test_a_free_charge_point_is_not_asked_for_its_charges(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Only a busy status can have been left behind."""
+    portal.evses[0]["status"] = "AVAILABLE"
+    portal.station_charges = [
+        station_charge("2026-08-21T15:48:56Z", "2026-08-21T18:03:58Z")
+    ]
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert state_of(hass, STATUS).state == "available"
+    assert portal.station_searches == []
+
+
+async def test_charges_at_the_station_that_cannot_be_read_leave_the_status(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """The portal's word stands, and the cards are read all the same."""
+    portal.station_search_status = 500
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert state_of(hass, STATUS).state == "charging"
+    assert state_of(hass, ENERGY).state == "24.269"
+
+
 async def test_both_are_read_again_every_ten_minutes(
     hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
 ) -> None:

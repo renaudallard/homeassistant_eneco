@@ -96,6 +96,11 @@ class Portal:
         self.down = False
         # The status a search for charges is answered with, while not 200.
         self.search_status = 200
+        # The charges made at the station, whatever the card, and what was
+        # asked of them.
+        self.station_charges: list[dict[str, Any]] = []
+        self.station_searches: list[dict[str, Any]] = []
+        self.station_search_status = 200
         # The status a change request is answered with, while not 200.
         self.post_status = 200
         # Whether the stations stop being listed once a request was made.
@@ -226,6 +231,19 @@ class Portal:
                 method, url, json={"data": {"data": rows, "error": []}}
             )
 
+        async def station_search(
+            method: str, url: URL, data: Any
+        ) -> AiohttpClientMockResponse:
+            self.station_searches.append(data)
+            if self.station_search_status != 200:
+                return AiohttpClientMockResponse(
+                    method, url, status=self.station_search_status
+                )
+            return AiohttpClientMockResponse(
+                method, url, json={"data": self.station_charges}
+            )
+
+        mocker.post(f"{API_BASE}/cdrs/evse/search", side_effect=station_search)
         mocker.post(
             f"{API_BASE}/chargesessionsoverview/evcoid/search", side_effect=search
         )
