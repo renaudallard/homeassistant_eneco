@@ -71,7 +71,16 @@ def login_id(email: str) -> str:
 
 
 def login_title(email: str) -> str:
-    """Return the title of the entry for a login, without the address in it.
+    """Return the title of the entry for an energy login.
+
+    Named for what it is, next to a charge station's entry of the same
+    address, which says eMobility.
+    """
+    return f"Energy {masked_login(email)}"
+
+
+def masked_login(email: str) -> str:
+    """Return an email address with enough masked to keep it out of the log.
 
     Home Assistant writes entry titles into its own log lines, the ones users
     paste into bug reports. Enough is kept to tell two logins apart: the

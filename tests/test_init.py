@@ -55,6 +55,7 @@ from .conftest import (
     EAN,
     METER_NUMBER,
     SOURCES,
+    login_entry,
     meter_of,
     mock_discovery,
     mock_login,
@@ -529,3 +530,29 @@ async def test_a_day_already_done_is_not_caught_up(
 
     assert len(submissions(mock_portal)) == 1
     assert state_of(hass, STATUS).state == "success"
+
+
+@pytest.mark.parametrize(
+    ("title", "after"),
+    [
+        # As every entry was titled before a charge station could sit next to it.
+        ("s•••@e•••.com", "Energy s•••@e•••.com"),
+        ("Energy s•••@e•••.com", "Energy s•••@e•••.com"),
+        # A name the user chose is not ours to change.
+        ("Home", "Home"),
+    ],
+)
+async def test_an_energy_entry_says_so_in_its_title(
+    hass: HomeAssistant,
+    mock_portal: AiohttpClientMocker,
+    title: str,
+    after: str,
+) -> None:
+    """Told from the eMobility entry of the same address by its first word."""
+    entry = login_entry()
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, title=title)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.title == after

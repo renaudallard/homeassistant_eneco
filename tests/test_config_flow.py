@@ -47,7 +47,7 @@ from custom_components.eneco_be.const import (
     SUBENTRY_METER,
 )
 from custom_components.eneco_be.meter_flow import suggested_submit_time
-from custom_components.eneco_be.migrate import login_title
+from custom_components.eneco_be.migrate import login_title, masked_login
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     SOURCE_USER,
@@ -118,7 +118,7 @@ async def test_full_flow(hass: HomeAssistant, mock_portal: AiohttpClientMocker) 
         result["flow_id"], {**SOURCES, CONF_SUBMIT_TIME: "22:15:00"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "s•••@e•••.com"
+    assert result["title"] == "Energy s•••@e•••.com"
     assert result["data"] == CREDENTIALS
     entry = result["result"]
     assert entry.unique_id == EMAIL
@@ -533,7 +533,8 @@ def test_the_entry_title_keeps_the_address_out_of_the_log(
     email: str, title: str
 ) -> None:
     """Home Assistant logs entry titles, and users paste those logs."""
-    assert login_title(email) == title
+    assert masked_login(email) == title
+    assert login_title(email) == f"Energy {title}"
 
 
 def _offered_time(result: Any) -> time:

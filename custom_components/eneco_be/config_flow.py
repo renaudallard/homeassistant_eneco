@@ -81,7 +81,7 @@ from .const import (
 )
 from .emobility_api import ChargeStation, EmobilityClient
 from .meter_flow import MeterSteps
-from .migrate import VERSION, login_id, login_title, meter_title
+from .migrate import VERSION, login_id, login_title, masked_login, meter_title
 from .reimbursement import is_emobility
 
 _LOGGER = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ def _sign_in_error(client: EnecoClient | EmobilityClient) -> str:
 
 def _emobility_title(email: str) -> str:
     """Return the title of an e-mobility entry, without the address in it."""
-    return f"eMobility {login_title(email)}"
+    return f"eMobility {masked_login(email)}"
 
 
 def _price_sensor(hass: HomeAssistant) -> str | None:

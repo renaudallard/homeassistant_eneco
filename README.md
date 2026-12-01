@@ -178,9 +178,11 @@ sent, whether the last run was skipped or found nothing mapped, and how many
 attempts have failed in a row, and with *Read bills* on, which card and bill
 were read and why a newer one was not. Your email address, password, account number, EAN and address are left
 out of it, and the account number is kept out of the log as well. The entry is
-titled with a masked form of your email address, such as `s•••@e•••.com`,
-because Home Assistant writes entry titles into its own log lines; rename it if
-you prefer something else. The name stays through a *Reconfigure*, unless it
+titled `Energy` and a masked form of your email address, such as
+`Energy s•••@e•••.com`, because Home Assistant writes entry titles into its own
+log lines; rename it if you prefer something else. An entry from before
+2026.12.3, titled by the masked address alone, gets the word at its next
+start, unless you had renamed it. The name stays through a *Reconfigure*, unless it
 signs in with another email, which puts that one's masked form back.
 
 What the last attempt did is remembered across restarts, so the sensors carry on

@@ -249,7 +249,7 @@ def login_entry(**changes: Any) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
         version=2,
-        title="s•••@e•••.com",
+        title="Energy s•••@e•••.com",
         unique_id=EMAIL,
         data={CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD},
         subentries_data=[

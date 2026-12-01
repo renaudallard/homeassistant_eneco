@@ -46,7 +46,7 @@ from .bills import BillCoordinator
 from .const import CONF_ADDRESS, CONF_READ_BILLS, DOMAIN, SUBENTRY_METER
 from .coordinator import EnecoCoordinator, MeterStore, repair_prefix
 from .entity import address_id
-from .migrate import async_migrate_entries
+from .migrate import async_migrate_entries, login_title, masked_login
 from .reimbursement import (
     EmobilityConfigEntry,
     async_remove_emobility,
@@ -115,6 +115,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnecoConfigEntry) -> boo
     """Sign in to the portal once and arm the daily submission of every meter."""
     if is_emobility(entry):
         return await async_setup_emobility(hass, cast(EmobilityConfigEntry, entry))
+    # Titled by its masked address alone until a charge station could sit
+    # next to it under the same one. A name the user gave it is not that.
+    if entry.title == masked_login(entry.data[CONF_EMAIL]):
+        hass.config_entries.async_update_entry(
+            entry, title=login_title(entry.data[CONF_EMAIL])
+        )
     # A private session: the login lives entirely in NextAuth and Okta cookies,
     # which have no business in the session shared by every integration.
     session = async_create_clientsession(hass)

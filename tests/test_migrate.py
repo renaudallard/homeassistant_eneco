@@ -157,7 +157,7 @@ async def test_the_meters_of_one_login_become_one_entry(
     assert entry.entry_id == electricity.entry_id
     assert entry.version == 2
     assert entry.unique_id == EMAIL
-    assert entry.title == "s•••@e•••.com"
+    assert entry.title == "Energy s•••@e•••.com"
     assert entry.data == {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
     assert entry.options == {}
     assert len(logins(mock_portal)) == 1
