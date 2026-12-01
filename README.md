@@ -580,8 +580,8 @@ Switched off, a repair card under *Settings > System > Repairs* says so when
 the month's price asks for an amount the portal does not have, with the
 amount asked for and the one reimbursed now. Its *Submit* asks for it, as the
 button does. The card goes once the portal has the amount, whether set from
-here or on the portal itself, and when keeping it at the price is switched
-back on. Each month has its own card: one you ignore stays out of sight for that
+here or on the portal itself, when keeping it at the price is switched
+back on, and when the entry is disabled or removed. Each month has its own card: one you ignore stays out of sight for that
 month and comes back the next if the reimbursement is still behind.
 
 The entry is titled `eMobility` and the masked email, and its diagnostics

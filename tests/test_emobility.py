@@ -63,7 +63,11 @@ from custom_components.eneco_be.emobility_api import (
 from custom_components.eneco_be.migrate import VERSION
 from custom_components.eneco_be.reimbursement import label_month, propose
 from homeassistant.components.repairs import repairs_flow_manager
-from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntryDisabler,
+    ConfigEntryState,
+)
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -1105,6 +1109,30 @@ async def test_no_card_when_nothing_is_to_do(
     set_price(hass)
     automatic = case.startswith("automatic")
     await setup(hass, emobility_entry(**{CONF_AUTO_REIMBURSE: automatic}))
+    assert card(hass) is None
+
+
+async def test_a_disabled_entry_takes_its_card_down_and_a_reload_does_not(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Ignored, the card stays so through a reload; disabled, it goes."""
+    set_price(hass)
+    entry = emobility_entry(**{CONF_AUTO_REIMBURSE: False})
+    await setup(hass, entry)
+    issue = card(hass)
+    assert issue is not None
+    ir.async_get(hass).async_ignore(DOMAIN, issue.issue_id, True)
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    issue = card(hass)
+    assert issue is not None
+    assert issue.dismissed_version is not None
+
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
     assert card(hass) is None
 
 

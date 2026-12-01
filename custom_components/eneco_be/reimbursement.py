@@ -605,16 +605,29 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
+@callback
+def _async_delete_cards(hass: HomeAssistant, entry_id: str) -> None:
+    """Take down every card of an entry."""
+    for domain, other in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and other.startswith(issue_prefix(entry_id)):
+            ir.async_delete_issue(hass, DOMAIN, other)
+
+
 async def async_unload_emobility(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload the entities of an e-mobility entry."""
+    """Unload the entities of an e-mobility entry.
+
+    Its card stays through a reload, or one the user ignored would come back
+    fresh. A disabled entry follows nothing, and its card could not be acted
+    on: that one goes.
+    """
+    if entry.disabled_by is not None:
+        _async_delete_cards(hass, entry.entry_id)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_emobility(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Drop what was stored about the requests made, and the cards."""
-    for domain, other in list(ir.async_get(hass).issues):
-        if domain == DOMAIN and other.startswith(issue_prefix(entry.entry_id)):
-            ir.async_delete_issue(hass, DOMAIN, other)
+    _async_delete_cards(hass, entry.entry_id)
     await Store[dict[str, Any]](
         hass, STORAGE_VERSION, storage_key(entry.entry_id)
     ).async_remove()
