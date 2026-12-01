@@ -338,6 +338,86 @@ async def test_an_old_history_entry_is_no_change_on_its_way(
     assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
 
 
+@pytest.mark.parametrize(
+    ("price", "asked"),
+    [
+        # The portal is on its way to 0.51: 0.44 is not held, though shown.
+        ("0.434382", [0.44]),
+        # And 0.51 is, though the newest change does not leave from 0.44.
+        ("0.509", []),
+    ],
+)
+async def test_changes_made_in_a_row_while_the_amount_shown_lags(
+    hass: HomeAssistant, portal: Portal, price: str, asked: list[float]
+) -> None:
+    """Shown at 0.44 still, asked to 0.52 and then to 0.51: it is going to 0.51."""
+    portal.amount = 0.44
+    portal.history += [
+        {
+            "modified_on": "2026-08-21T07:55:03.872Z",
+            "old_reimbursement_tariff": 0.44,
+            "new_reimbursement_tariff": 0.52,
+        },
+        {
+            "modified_on": "2026-08-21T14:16:37.597Z",
+            "old_reimbursement_tariff": 0.52,
+            "new_reimbursement_tariff": 0.51,
+        },
+    ]
+    # In no order the portal promises: the page sorts it itself.
+    portal.history.reverse()
+    set_price(hass, price)
+    await setup(hass, emobility_entry())
+
+    assert [body["reimbursement_amount"] for body in portal.posted] == asked
+
+
+async def test_an_amount_the_chain_of_changes_never_passed_stands(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Shown at 0.48, which only an old change apart from the newest ones left from."""
+    portal.amount = 0.48
+    portal.history[:] = [
+        {
+            "modified_on": "2026-06-01T07:00:00.000Z",
+            "old_reimbursement_tariff": 0.48,
+            "new_reimbursement_tariff": 0.50,
+        },
+        {
+            "modified_on": "2026-08-01T07:00:00.000Z",
+            "old_reimbursement_tariff": 0.44,
+            "new_reimbursement_tariff": 0.52,
+        },
+    ]
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
+
+
+async def test_a_change_asked_and_undone_leaves_the_portal_where_it_was(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Shown at 0.52, asked to 0.51 and back: nothing is on its way."""
+    portal.amount = 0.52
+    portal.history += [
+        {
+            "modified_on": "2026-08-21T14:16:37.597Z",
+            "old_reimbursement_tariff": 0.52,
+            "new_reimbursement_tariff": 0.51,
+        },
+        {
+            "modified_on": "2026-08-21T14:17:19.000Z",
+            "old_reimbursement_tariff": 0.51,
+            "new_reimbursement_tariff": 0.52,
+        },
+    ]
+    set_price(hass)
+    await setup(hass, emobility_entry())
+
+    assert portal.posted == []
+
+
 async def test_a_change_waiting_is_replaced(
     hass: HomeAssistant, portal: Portal
 ) -> None:

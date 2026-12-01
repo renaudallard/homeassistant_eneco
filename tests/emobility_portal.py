@@ -216,10 +216,15 @@ class Portal:
             self.posted.append(data)
             # A change for today goes to the history at once, and only later
             # to the station's current amount.
+            # Its old amount is the one asked for before it, not the one shown.
             self.history.append(
                 {
-                    "modified_on": "2026-08-21T19:00:00.000Z",
-                    "old_reimbursement_tariff": self.amount,
+                    "modified_on": f"2026-08-21T19:00:{len(self.posted):02d}.000Z",
+                    "old_reimbursement_tariff": max(
+                        self.history, key=lambda row: row["modified_on"]
+                    )["new_reimbursement_tariff"]
+                    if self.history
+                    else self.amount,
                     "new_reimbursement_tariff": data["reimbursement_amount"],
                 }
             )

@@ -552,10 +552,12 @@ label gives none that can be read (a quarter, or nothing), is only taken from
 a label such as `2026-12` counts when it gives the current month. A restart
 sends nothing again. Nothing is sent
 when the portal is already at the amount or on its way to it. A change
-waiting for its day counts first, then one asked for that day which the
-portal has not processed yet and shows only in its history, as with a change
-made by hand that morning, and only then the current reimbursement: an amount
-the portal is about to leave is asked for again. A change already waiting is replaced rather than added to. An amount
+waiting for its day counts first. Then the history, which has a change
+seconds after it was asked for while the amount the portal shows as current
+follows hours later: its newest changes, each naming the amount asked for
+before it, say where the portal is going, as with a change made by hand that
+morning. Only then the current reimbursement: an amount the portal is about
+to leave is asked for again. A change already waiting is replaced rather than added to. An amount
 outside the bounds the portal states, a reimbursement the portal does not let
 you change, or one on its dynamic tariff or about to switch to it is not
 sent, and the reason shows on the last request sensor. Such a refusal is

@@ -264,26 +264,40 @@ class ReimbursementData:
 
     station: ChargeStation
     schedule: Schedule | None
-    last_change: TariffChange | None
+    # The newest changes of the history, oldest first.
+    changes: tuple[TariffChange, ...]
     # Why the last request could not be made, if it could not.
     error: str | None = None
+
+    @property
+    def last_change(self) -> TariffChange | None:
+        """Return the newest change of the history, if it has any."""
+        return self.changes[-1] if self.changes else None
 
 
 def expected(data: ReimbursementData) -> Decimal | None:
     """Return the amount the portal is at, or on its way to.
 
-    A change waiting for its day comes first. Then one asked for and not
-    processed yet, which only the history shows: its newest entry, when it
-    leaves from the current amount for another. Else the current amount.
-    Taking the current amount while another is on its way would leave the
-    portal to move off the price.
+    A change waiting for its day comes first. Then the history, which has a
+    change seconds after it was asked for, while the amount shown as current
+    follows hours later. Each entry names the amount asked for before it, so
+    the newest entries make a chain: when the amount shown is where that
+    chain starts, or anywhere along it, the chain's end is where the portal
+    is going. An amount the chain never passed through was set some other
+    way, and stands.
     """
     if data.schedule is not None:
         return data.schedule.amount
     current = data.station.amount
-    change = data.last_change
-    if change is not None and change.amount != current and change.previous == current:
-        return change.amount
+    changes = data.changes
+    if not changes or changes[-1].amount == current:
+        return current
+    for index in range(len(changes) - 1, -1, -1):
+        if changes[index].previous == current:
+            return changes[-1].amount
+        if index and changes[index - 1].amount != changes[index].previous:
+            # The chain ends here: what came before was not asked in a row.
+            break
     return current
 
 
@@ -465,9 +479,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             raise ConfigEntryError(str(err)) from err
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
-        return ReimbursementData(
-            data.station, data.schedule, data.last_change, self._error
-        )
+        return ReimbursementData(data.station, data.schedule, data.changes, self._error)
 
     async def _async_read(self) -> ReimbursementData:
         """Read the charge station, its waiting change and its last change."""
@@ -476,8 +488,8 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         if station is None:
             raise StationGoneError("the login no longer lists the charge station")
         schedule = await self.client.async_get_schedule(self.station_id)
-        last_change = await self.client.async_get_last_change(self.station_id)
-        return ReimbursementData(station, schedule, last_change)
+        changes = await self.client.async_get_changes(self.station_id)
+        return ReimbursementData(station, schedule, tuple(changes))
 
     async def _async_read_again(self, data: ReimbursementData) -> ReimbursementData:
         """Read the portal after a request, to show what it has now.
@@ -507,7 +519,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
                 failure = err
             self.async_set_updated_data(
                 ReimbursementData(
-                    data.station, data.schedule, data.last_change, self._error
+                    data.station, data.schedule, data.changes, self._error
                 )
             )
         if failure is not None:

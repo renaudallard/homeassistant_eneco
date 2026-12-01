@@ -70,6 +70,8 @@ _ERROR_CODE_RE: Final = re.compile(r"[a-z_]{1,64}")
 _MAX_TEXT: Final = 100
 # More charges than a card makes in years: the rest of an answer is not read.
 _MAX_SESSIONS: Final = 5000
+# The changes of the reimbursement looked at: more than are ever on their way.
+_MAX_CHANGES: Final = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,11 +146,12 @@ class Schedule:
 
 @dataclass(frozen=True, slots=True)
 class TariffChange:
-    """The newest change in the reimbursement history."""
+    """A change in the reimbursement history."""
 
     modified_on: str
     amount: Decimal | None
-    # What the reimbursement was when the change was asked for.
+    # The amount asked for before it, which is not the one shown as current
+    # while that one lags behind.
     previous: Decimal | None = None
 
 
@@ -524,11 +527,11 @@ class EmobilityClient:
             dynamic=data.get("set_dynamic") is True,
         )
 
-    async def async_get_last_change(self, station: str) -> TariffChange | None:
-        """Return the newest change in the reimbursement history.
+    async def async_get_changes(self, station: str) -> list[TariffChange]:
+        """Return the newest changes in the reimbursement history, oldest first.
 
-        A change dated today is only shown as current once the portal has
-        processed it, which can take hours, but it is in the history at once.
+        A change is in the history seconds after it was asked for, while the
+        amount shown as current only follows hours later.
         """
         path = "/chargestation/reimbursementtariffaudithistory/"
         data = await self._async_api("GET", path + quote(station, safe=""), "history")
@@ -544,7 +547,8 @@ class EmobilityClient:
             for row in rows
             if isinstance(row, dict) and isinstance(row.get("modified_on"), str)
         ]
-        return max(changes, key=lambda change: change.modified_on, default=None)
+        changes.sort(key=lambda change: change.modified_on)
+        return changes[-_MAX_CHANGES:]
 
     async def async_set_amount(
         self, station: str, amount: Decimal, day: datetime, *, replace: bool
