@@ -162,6 +162,30 @@ async def test_a_charge_away_from_home_says_so(
     assert last.attributes["at_home"] is False
 
 
+async def test_a_company_card_is_told_from_a_private_one(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """By the employer behind it, on its last charge and on the map."""
+    portal.cards = {CARD: [AWAY], SPARE: [AWAY]}
+    portal.company_cards = {CARD}
+    set_price(hass)
+    entry = reading(**{CONF_MAP_CHARGES: True})
+    await setup(hass, entry)
+
+    assert state_of(hass, LAST).attributes["company_card"] is True
+    assert state_of(hass, SPARE_LAST).attributes["company_card"] is False
+    points = {
+        state.attributes["card"]: state.attributes["company_card"]
+        for state in hass.states.async_all("geo_location")
+    }
+    assert points == {"6789": True, "3210": False}
+    # The employer's name is kept nowhere.
+    everything = str([state.as_dict() for state in hass.states.async_all()])
+    report = await async_get_config_entry_diagnostics(hass, entry)
+    assert "Acme" not in everything + str(report)
+    assert report["charging"]["company_cards"] == 1
+
+
 @pytest.mark.parametrize(
     ("status", "state"),
     [
@@ -497,6 +521,7 @@ async def test_diagnostics_name_no_card_and_no_place(
     assert report["charging"] == {
         "statuses": ["CHARGING"],
         "cards": 2,
+        "company_cards": 0,
         "cards_with_a_charge": 1,
         "charges_on_the_map": 1,
         "read": True,

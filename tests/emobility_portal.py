@@ -91,6 +91,8 @@ class Portal:
             }
         ]
         self.cards: dict[str, list[dict[str, Any]]] = {}
+        # The cards an employer stands behind.
+        self.company_cards: set[str] = set()
         self.searches: list[dict[str, Any]] = []
         # Whether the stations cannot be listed at all.
         self.down = False
@@ -169,7 +171,14 @@ class Portal:
                         "data": {
                             "chargeStations": [station],
                             "tokens": [
-                                {"id": card, "name": "Token"} for card in self.cards
+                                {
+                                    "id": card,
+                                    "name": "Token",
+                                    "edriverEmployer": "Acme Belgium"
+                                    if card in self.company_cards
+                                    else None,
+                                }
+                                for card in self.cards
                             ],
                         }
                     }

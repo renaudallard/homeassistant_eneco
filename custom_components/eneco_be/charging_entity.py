@@ -238,6 +238,7 @@ class CardSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
             "place": session.place,
             "city": session.city,
             "at_home": session.evse_uid in home,
+            "company_card": self.coordinator.data.company.get(self._card),
         }
 
 

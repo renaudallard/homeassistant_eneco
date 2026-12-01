@@ -68,8 +68,15 @@ async def async_setup_entry(
         for key in set(shown) - set(wanted):
             entry.async_create_task(hass, shown.pop(key).async_remove())
         home = {evse.uid for evse in charging.data.evses}
+        company = charging.data.company
         new = {
-            key: ChargeLocation(hass, key[0], session, session.evse_uid in home)
+            key: ChargeLocation(
+                hass,
+                key[0],
+                session,
+                at_home=session.evse_uid in home,
+                company=company.get(key[0]),
+            )
             for key, session in wanted.items()
             if key not in shown
         }
@@ -89,12 +96,19 @@ class ChargeLocation(GeolocationEvent):
     _attr_icon = "mdi:ev-station"
 
     def __init__(
-        self, hass: HomeAssistant, card: str, session: ChargeSession, at_home: bool
+        self,
+        hass: HomeAssistant,
+        card: str,
+        session: ChargeSession,
+        *,
+        at_home: bool,
+        company: bool | None,
     ) -> None:
         """Place the charge, and name it by its card and when it began."""
         self._card = card
         self._session = session
         self._at_home = at_home
+        self._company = company
         started = dt_util.parse_datetime(session.started)
         when = f"{dt_util.as_local(started):%Y-%m-%d %H:%M}" if started else ""
         self._attr_name = f"Card {card_tail(card)} {when}".rstrip()
@@ -128,4 +142,5 @@ class ChargeLocation(GeolocationEvent):
             "place": session.place,
             "city": session.city,
             "at_home": self._at_home,
+            "company_card": self._company,
         }

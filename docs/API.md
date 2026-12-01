@@ -434,6 +434,10 @@ with the address of the station. The page reads it again every four minutes.
 
 `data.tokens[]` are the charge cards of the login: `id` (the contract id, `BE-...`),
 `name`, `startDate`, `endDate`, `agreementState` and the driver and employer they belong to.
+A company card has `edriverEmployer` and `customerReference` set and a company as
+`relationName`; a private one has neither, and the driver as `relationName`. Nothing in a
+charge tells them apart: a charge at home has a `customer_total`, and the station's list a
+`total_reimbursement_cost`, at the reimbursement rate whichever card made it.
 
 ### `POST /chargesessionsoverview/evcoid/search`
 

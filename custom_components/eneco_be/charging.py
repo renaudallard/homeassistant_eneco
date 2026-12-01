@@ -75,6 +75,8 @@ class ChargingData:
 
     evses: tuple[Evse, ...]
     sessions: dict[str, ChargeSession | None]
+    # By card, whether it is a company card.
+    company: dict[str, bool]
     # By card, the charges of the last weeks, to put on the map. Empty unless
     # that was asked for.
     charges: dict[str, tuple[ChargeSession, ...]]
@@ -191,7 +193,8 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
         self.read = True
-        return ChargingData(station.evses, sessions, charges, ended)
+        company = {card.identifier: card.company for card in cards}
+        return ChargingData(station.evses, sessions, company, charges, ended)
 
     async def _async_ended(self, evse: Evse, until: datetime) -> str | None:
         """Return when the charge a busy status stands for ended, if it has.

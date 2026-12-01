@@ -598,11 +598,15 @@ charge card of the login, at home or anywhere else:
 | Entity | Purpose |
 | --- | --- |
 | `sensor.*_charge_station_status` | What the charge point is doing, in the words of the portal's own page: available, preparing, charging, paused by the car or by the station, finishing, occupied, faulted, out of order and so on, with `last_updated` and `idle_since` |
-| `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, and `at_home`, whether it was at your own charge station |
+| `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, `at_home`, whether it was at your own charge station, and `company_card`, whether an employer stands behind the card |
 | `sensor.eneco_charge_card_*_last_charge_energy` | What that charge took, in kWh |
 | `sensor.eneco_charge_card_*_last_charge_cost` | What the portal counts for it, in EUR: its cost at a public charger, what is reimbursed at home |
 
 Each card is a device of its own, named by the last characters of its number.
+A company card is told from a private one by the employer the portal lists
+for it, whose name is not kept; the charges themselves do not tell them
+apart, as a charge at home carries an amount at the reimbursement rate
+whichever card made it.
 A station with several charge points gets a numbered status for each;
 `idle_since` says since when the car draws nothing. The portal has been seen
 to leave a charge point *charging* long after the car was unplugged. So
@@ -626,8 +630,8 @@ the charges on the map* ticked in the options, each charge of the last 30
 days becomes a point on the map: a `geo_location` entity named by the card
 and when the charge began, such as
 `geo_location.card_6789_2026_08_12_11_10`, with the `card`, `started`,
-`ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city` and `at_home`
-as attributes, and its distance from home as its state. To see them, add a
+`ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city`, `at_home`
+and `company_card` as attributes, and its distance from home as its state. To see them, add a
 *Map* card with:
 
 ```yaml

@@ -103,6 +103,10 @@ class ChargeCard:
     """A charge card of the login, as the portal lists its tokens."""
 
     identifier: str
+    # Whether an employer stands behind the card. Nothing else tells a
+    # company card from a private one: a charge at home carries an amount at
+    # the reimbursement rate whichever card made it.
+    company: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,7 +427,10 @@ class EmobilityClient:
                 if isinstance(entry, dict) and entry.get("id")
             ],
             [
-                ChargeCard(identifier=entry["id"])
+                ChargeCard(
+                    identifier=entry["id"],
+                    company=_text(entry.get("edriverEmployer")) is not None,
+                )
                 for entry in (tokens if isinstance(tokens, list) else [])
                 if isinstance(entry, dict)
                 and isinstance(entry.get("id"), str)
