@@ -70,6 +70,7 @@ STATUSES: Final = (
     "removed",
 )
 STATUS: Final = "station_status"
+DUE: Final = "reimbursement_this_month"
 CARD_PREFIX: Final = "card_"
 
 
@@ -317,6 +318,59 @@ class CardMonthSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
         return self.coordinator.data.month_start
 
 
+class ReimbursementMonthSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
+    """What the company cards charged at the station this month comes to.
+
+    The portal counts an amount for every charge at home, whichever card
+    made it, and only a company card's is reimbursed: a private card's
+    charges are left out.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = DUE
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: ChargingCoordinator) -> None:
+        """Attach the sensor to the charge station."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.station_id}_{DUE}"
+        self._attr_device_info = station_device(coordinator.station_id)
+
+    @property
+    def _counted(self) -> dict[str, MonthTotals]:
+        """Return this month's sums of the company cards, by card."""
+        data = self.coordinator.data
+        return {
+            card: month for card, month in data.month.items() if data.company.get(card)
+        }
+
+    @property
+    @override
+    def native_value(self) -> float:
+        """Return the amount of their charges at home since the month began."""
+        return float(sum((m.home_amount for m in self._counted.values()), Decimal(0)))
+
+    @property
+    @override
+    def last_reset(self) -> datetime:
+        """Return when the month began."""
+        return self.coordinator.data.month_start
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the energy and the charges behind the amount, and whose."""
+        counted = self._counted
+        return {
+            "energy_kwh": float(sum((m.home for m in counted.values()), Decimal(0))),
+            "charges": sum(m.home_charges for m in counted.values()),
+            "cards": sorted(card_tail(card) for card in counted),
+        }
+
+
 @callback
 def charging_sensors(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: ChargingCoordinator
@@ -334,6 +388,8 @@ def charging_sensors(
         StationStatusSensor(coordinator, evse.uid, n + 1 if len(evses) > 1 else 0)
         for n, evse in enumerate(evses)
     ]
+    if any(coordinator.data.company.values()):
+        entities.append(ReimbursementMonthSensor(coordinator))
     for card in coordinator.data.sessions:
         taken = (
             registry.async_get(entity_id)
@@ -366,7 +422,9 @@ def async_prune_charging(
     if coordinator is None:
         registry = er.async_get(hass)
         for item in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if item.domain == "sensor" and item.unique_id.endswith(f"_{STATUS}"):
+            if item.domain == "sensor" and item.unique_id.endswith(
+                (f"_{STATUS}", f"_{DUE}")
+            ):
                 registry.async_remove(item.entity_id)
     # A card's sensors go with its device.
     devices = dr.async_get(hass)

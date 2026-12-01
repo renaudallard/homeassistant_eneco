@@ -99,6 +99,9 @@
       },
       "fast_this_month": {
         "default": "mdi:flash"
+      },
+      "reimbursement_this_month": {
+        "default": "mdi:cash-multiple"
       }
     },
     "time": {

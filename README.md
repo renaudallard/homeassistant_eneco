@@ -598,6 +598,7 @@ charge card of the login, at home or anywhere else:
 | Entity | Purpose |
 | --- | --- |
 | `sensor.*_charge_station_status` | What the charge point is doing, in the words of the portal's own page: available, preparing, charging, paused by the car or by the station, finishing, occupied, faulted, out of order and so on, with `last_updated` and `idle_since` |
+| `sensor.*_charge_station_reimbursement_this_month` | What the company cards charged at your charge station since the 1st comes to, in EUR, with the `energy_kwh`, the number of `charges` and the `cards` counted |
 | `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, `at_home`, whether it was at your own charge station, and `company_card`, whether an employer stands behind the card |
 | `sensor.eneco_charge_card_*_last_charge_energy` | What that charge took, in kWh |
 | `sensor.eneco_charge_card_*_last_charge_cost` | What the portal counts for it, in EUR: its cost at a public charger, what is reimbursed at home |
@@ -610,7 +611,10 @@ The three monthly sums start again on the 1st, local time, and are totals
 with their last reset, so they can be charted and used in statistics; a
 charge listed late is added to the month it began in while that month runs.
 They come to the same as the portal's own monthly figures, which it rounds to
-the kWh. A company card is told from a private one by the employer the portal lists
+the kWh. *Reimbursement this month* adds up the amounts of the charges at
+your charge station made with company cards only, each at the rate that held
+when it was made; it is there when the login has a company card. What your
+employer pays out, and when, is not in it. A company card is told from a private one by the employer the portal lists
 for it, whose name is not kept; the charges themselves do not tell them
 apart, as a charge at home carries an amount at the reimbursement rate
 whichever card made it.

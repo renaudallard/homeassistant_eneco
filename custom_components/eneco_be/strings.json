@@ -368,6 +368,9 @@
       },
       "fast_this_month": {
         "name": "Fast charged this month"
+      },
+      "reimbursement_this_month": {
+        "name": "Reimbursement this month"
       }
     },
     "time": {

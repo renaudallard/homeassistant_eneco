@@ -368,6 +368,9 @@
       },
       "fast_this_month": {
         "name": "Snel geladen deze maand"
+      },
+      "reimbursement_this_month": {
+        "name": "Terugbetaling deze maand"
       }
     },
     "time": {

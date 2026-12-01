@@ -718,3 +718,55 @@ async def test_what_a_card_charged_this_month_by_where(
     assert month_of(hass, "6789") == {"home": "0.0", "public": "0.0", "fast": "0.0"}
     home = state_of(hass, "sensor.eneco_charge_card_6789_charged_at_home_this_month")
     assert home.attributes["last_reset"] == "2026-09-01T00:00:00+02:00"
+
+
+DUE = "sensor.eneco_charge_station_reimbursement_this_month"
+
+
+async def test_the_reimbursement_of_the_month_counts_company_cards_only(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """A private card's charge at home has an amount too, and is no one's to pay back."""
+    portal.cards = {
+        CARD: [
+            charge("2026-07-30T08:00:00Z", "2026-07-30T09:00:00Z", 10.0, 4.4),
+            charge("2026-08-03T08:00:00Z", "2026-08-03T09:00:00Z", 5.5, 2.42),
+            AWAY,
+            HOME,
+        ],
+        SPARE: [charge("2026-08-10T08:00:00Z", "2026-08-10T09:00:00Z", 7.924, 3.49)],
+    }
+    portal.company_cards = {CARD}
+    set_price(hass)
+    await setup(hass, reading())
+
+    due = state_of(hass, DUE)
+    assert due.state == "13.1"
+    assert due.attributes["energy_kwh"] == pytest.approx(29.769)
+    assert due.attributes["charges"] == 2
+    assert due.attributes["cards"] == ["6789"]
+    assert due.attributes["last_reset"] == "2026-08-01T00:00:00+02:00"
+    assert due.attributes["unit_of_measurement"] == "EUR"
+
+
+async def test_no_reimbursement_of_the_month_without_a_company_card(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Nothing is to be paid back to a login of private cards."""
+    portal.cards = {CARD: [HOME]}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+    assert hass.states.get(DUE) is None
+
+    # It comes with the card, and goes when the reading is switched off.
+    portal.company_cards = {CARD}
+    await entry.runtime_data.charging.async_refresh()
+    await hass.async_block_till_done()
+    assert state_of(hass, DUE).state == "10.68"
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_READ_CHARGING: False}
+    )
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get(DUE) is None
