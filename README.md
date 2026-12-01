@@ -45,8 +45,8 @@ Brings your Eneco Belgium account into Home Assistant:
   bill and readings, and can set it on the portal at the press of a button:
   [Monthly advance](#monthly-advance).
 - **Charge station reimbursement.** Keeps what Eneco eMobility reimburses for
-  charging a company car at home at the price you pay for electricity, once a
-  month: [Charge station reimbursement](#charge-station-reimbursement).
+  charging a company car at home at the price you pay for electricity, as it
+  changes: [Charge station reimbursement](#charge-station-reimbursement).
 
 Eneco lets you enter meter readings by hand at
 *My Eneco > Consommation > Encoder un relevé*. If your smart meter is already in
@@ -512,15 +512,16 @@ read.
 If Eneco eMobility reimburses the charging of a company car at home, the
 amount per kWh is set by hand on the reimbursement page of
 my.eneco-emobility.com, and it should follow the price of your electricity.
-Choose *Charge station* when adding the integration to have it done once a
-month.
+Choose *Charge station* when adding the integration to have it done each
+time the price changes.
 
 1. **Credentials.** The email and password of your eMobility account, which is
    not the My Eneco one.
 2. **Charge station.** Only asked when the login has more than one.
 3. **Reimbursement.** The price sensor to follow, offered as the *Current
    price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
-   entry when there is one, and whether to update the reimbursement every month.
+   entry when there is one, and whether to keep the reimbursement at the price
+   without being asked.
 
 The entry has no meters and needs no energy login. Its price is the sensor's,
 VAT included, **rounded up to the cent**: 0.512 €/kWh is asked for as 0.52. On
@@ -531,7 +532,11 @@ current price switches between them through the day. If one of the two has no
 price, nothing is asked for until it has one.
 
 As soon as the sensor has the new month's price, that price is asked for
-from the same day on, the way the portal's own form does it. A sensor that
+from the same day on, the way the portal's own form does it, and again
+whenever the price is corrected during the month. At most one request is made
+a day: a change is dated by the day, so a price that moves again the same day
+is asked for the next. Setting the entry up counts: if the portal is behind
+the price then, the request goes at once. A sensor that
 names the month of its price, as Belgian Electricity Prices does in its
 `snapshot_publication` attribute, is followed the moment it names the current
 month and does not say its card is stale: on 1 December 2026 that was at
@@ -539,8 +544,8 @@ month and does not say its card is stale: on 1 December 2026 that was at
 card however late it comes. A sensor that names no month, or whose card
 label gives none that can be read (a quarter, or nothing), is only taken from
 06:00 on the 1st, since around midnight it can still hold last month's price;
-a label such as `2026-12` counts when it gives the current month. Each
-month is handled once, and a restart does not send it again. Nothing is sent
+a label such as `2026-12` counts when it gives the current month. A restart
+sends nothing again. Nothing is sent
 when the portal already has the amount: as the current reimbursement, as a
 change waiting for its day, or as the newest change in its history, which is
 where a change made by hand that morning shows until the portal has processed
@@ -555,11 +560,11 @@ The charge station gets a device with:
 | --- | --- |
 | `sensor.*_reimbursement` | The reimbursement per kWh the portal holds now, with any change waiting, the last change and the bounds as attributes |
 | `sensor.*_proposed_reimbursement` | The price rounded up, once it is the current month's, with the reason as an attribute when there is none and `day_night_mean` saying whether the day and night prices were averaged |
-| `sensor.*_last_reimbursement_request` | When a reimbursement was last asked for, the amount, the month handled and the last error |
-| `button.*_request_reimbursement` | Ask for the proposed reimbursement now, whatever the month |
+| `sensor.*_last_reimbursement_request` | When a reimbursement was last asked for, the amount and the last error |
+| `button.*_request_reimbursement` | Ask for the proposed reimbursement now, even a second time that day |
 
-The portal is read every six hours. With *Update the reimbursement every
-month* switched off in the options, nothing is sent until the button is
+The portal is read every six hours. With *Keep the reimbursement at the
+price* switched off in the options, nothing is sent until the button is
 pressed. A press that cannot ask, because the price is not the month's yet or
 the portal refuses it, fails the service call with the reason. The options
 also change the price sensor followed, and *Reconfigure* the credentials, as
@@ -571,8 +576,8 @@ Switched off, a repair card under *Settings > System > Repairs* says so when
 the month's price asks for an amount the portal does not have, with the
 amount asked for and the one reimbursed now. Its *Submit* asks for it, as the
 button does. The card goes once the portal has the amount, whether set from
-here or on the portal itself, and when the monthly update is switched back
-on. Each month has its own card: one you ignore stays out of sight for that
+here or on the portal itself, and when keeping it at the price is switched
+back on. Each month has its own card: one you ignore stays out of sight for that
 month and comes back the next if the reimbursement is still behind.
 
 The entry is titled `eMobility` and the masked email, and its diagnostics

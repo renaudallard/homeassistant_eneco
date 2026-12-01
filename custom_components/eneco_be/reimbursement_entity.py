@@ -160,12 +160,11 @@ class LastRequestSensor(ReimbursementEntity, SensorEntity):
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the amount asked for, the month handled and the last error."""
+        """Return the amount asked for and the last error."""
         handled = self.coordinator.handled
         data = self.coordinator.data
         return {
             "amount": handled.get("amount"),
-            "month_handled": handled.get("month"),
             ATTR_LAST_ERROR: data.error if data is not None else None,
         }
 

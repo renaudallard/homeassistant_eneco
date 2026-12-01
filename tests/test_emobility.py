@@ -336,10 +336,10 @@ async def test_what_is_trusted_in_the_night_of_the_first(
     )
 
 
-async def test_the_month_price_is_asked_for_once(
-    hass: HomeAssistant, portal: Portal
+async def test_the_price_is_asked_for_and_a_correction_followed(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
 ) -> None:
-    """From today, rounded up, and not again that month."""
+    """From today, rounded up; a corrected price follows, one request a day."""
     set_price(hass)
     entry = emobility_entry()
     await setup(hass, entry)
@@ -355,18 +355,62 @@ async def test_the_month_price_is_asked_for_once(
     )
     last = state_of(hass, LAST_REQUEST)
     assert last.attributes["amount"] == "0.52"
-    assert last.attributes["month_handled"] == "2026-08"
 
+    # Nothing more that day: not on a read, a restart or a corrected price.
     await entry.runtime_data.async_refresh()
-    # A price corrected later in the month waits for the next one.
-    set_price(hass, "0.529")
-    await hass.async_block_till_done()
-    assert len(portal.posted) == 1
-
-    # And not after a restart either.
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+    set_price(hass, "0.529")
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
     assert len(portal.posted) == 1
+
+    # The day after, the portal took the change in, and the correction goes.
+    portal.amount = 0.52
+    freezer.move_to("2026-08-22T19:00:00+00:00")
+    set_price(hass, "0.5291")
+    await hass.async_block_till_done()
+    assert [body["reimbursement_amount"] for body in portal.posted] == [0.52, 0.53]
+    assert portal.posted[1]["run_date"] == "2026-08-21T22:00:00.000Z"
+
+
+def portal_reads(mocker: AiohttpClientMocker) -> int:
+    """Return how often the charge stations were read off the portal."""
+    return sum(1 for _, url, _, _ in mocker.mock_calls if "get-products" in str(url))
+
+
+async def test_a_price_the_portal_has_is_not_looked_up_again(
+    hass: HomeAssistant, portal: Portal, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The price sensor writes its state every hour; the portal is left alone."""
+    portal.amount = 0.52
+    set_price(hass)
+    await setup(hass, emobility_entry())
+    reads = portal_reads(aioclient_mock)
+
+    for age in range(5):
+        hass.states.async_set(
+            PRICE, "0.515982", {"snapshot_publication": "august 2026", "age": age}
+        )
+        await hass.async_block_till_done()
+
+    assert portal_reads(aioclient_mock) == reads
+    assert portal.posted == []
+
+
+async def test_a_price_arriving_late_is_followed(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """On the 1st the sensor still held August's price; September's came after."""
+    freezer.move_to("2026-09-01T04:30:00+00:00")
+    set_price(hass, "0.434382", None)
+    await setup(hass, emobility_entry())
+    assert portal.posted == []
+
+    freezer.move_to("2026-09-02T08:00:00+00:00")
+    set_price(hass, "0.515982", None)
+    await hass.async_block_till_done()
+    assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
 
 
 @pytest.mark.parametrize("where", ["current", "waiting", "history"])
@@ -395,7 +439,7 @@ async def test_nothing_is_asked_for_that_the_portal_has(
 
     assert portal.posted == []
     assert portal.patched == []
-    assert entry.runtime_data.handled == {"month": "2026-08"}
+    assert entry.runtime_data.handled == {}
 
 
 async def test_a_change_waiting_is_replaced(
@@ -773,7 +817,7 @@ async def test_diagnostics_hide_the_login_and_the_station(
     assert PASSWORD not in text
     assert STATION not in text
     assert report["station"]["amount"] == "0.44"
-    assert report["handled"]["month"] == "2026-08"
+    assert report["handled"]["amount"] == "0.52"
 
 
 async def test_removing_the_entry_drops_its_store_and_cards(

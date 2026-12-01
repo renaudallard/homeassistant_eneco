@@ -103,11 +103,11 @@
         "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
         "data": {
           "price_entity": "Preissensor",
-          "auto_reimburse": "Erstattung jeden Monat aktualisieren"
+          "auto_reimburse": "Erstattung beim Preis halten"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
-          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
+          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
         }
       }
     },
@@ -217,11 +217,11 @@
         "description": "Wählen Sie den Preis, dem die Erstattung folgt.",
         "data": {
           "price_entity": "Preissensor",
-          "auto_reimburse": "Erstattung jeden Monat aktualisieren"
+          "auto_reimburse": "Erstattung beim Preis halten"
         },
         "data_description": {
           "price_entity": "Ein Sensor mit dem bezahlten Preis pro kWh inklusive MwSt., etwa der Aktuelle Preis eines Eneco Eintrags von Belgian Electricity Prices. Dieser Preis, auf den Cent aufgerundet, wird beantragt: 0,512 wird 0,52. Nennt der Sensor den Monat seines Preises, wie Belgian Electricity Prices, muss es der laufende Monat sein. Bei einem Zähler mit Tag- und Nachtpreis, für den Belgian Electricity Prices die Sensoren Hochtarifpreis (Tag) und Niedertarifpreis (Nacht) hat, wird stattdessen der Mittelwert der beiden verwendet.",
-          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
+          "auto_reimburse": "Sobald der Sensor den Preis des Monats hat, und erneut, wenn dieser Preis korrigiert wird, diesen ab diesem Tag beantragen, sofern das Portal ihn nicht schon hat. Höchstens ein Antrag pro Tag. Auf einen Sensor, der den Monat seines Preises nicht nennt, wird bis 06:00 am 1. gewartet. Ausgeschaltet beantragt nur die Schaltfläche Erstattung beantragen."
         }
       }
     }
@@ -305,7 +305,7 @@
         "step": {
           "confirm": {
             "title": "Erstattung aktualisieren",
-            "description": "Der verfolgte Preis verlangt jetzt {amount} €/kWh, und das eMobility Portal erstattet {current} €/kWh. Bestätigen Sie, um ab heute {amount} €/kWh zu beantragen, wie es die Schaltfläche Erstattung beantragen tut. Die monatliche Aktualisierung ist in den Optionen dieser Ladestation ausgeschaltet, deshalb geschah dies nicht von selbst."
+            "description": "Der verfolgte Preis verlangt jetzt {amount} €/kWh, und das eMobility Portal erstattet {current} €/kWh. Bestätigen Sie, um ab heute {amount} €/kWh zu beantragen, wie es die Schaltfläche Erstattung beantragen tut. Das Halten der Erstattung beim Preis ist in den Optionen dieser Ladestation ausgeschaltet, deshalb geschah dies nicht von selbst."
           }
         },
         "abort": {

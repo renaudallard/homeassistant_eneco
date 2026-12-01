@@ -25,10 +25,11 @@
 """Keep the reimbursement of an e-mobility charge station at the price paid.
 
 An entry of this kind is a login on my.eneco-emobility.com and one charge
-station of it, with nothing of the energy portal. Once a month, as soon as
-the price sensor it follows has the new month's price, that price rounded up
-to the cent is asked for as the reimbursement from that day on, unless the
-portal already has it. On a day and night meter it is the mean of the two.
+station of it, with nothing of the energy portal. As soon as the price sensor
+it follows has the month's price, and again whenever that price is corrected,
+the price rounded up to the cent is asked for as the reimbursement from that
+day on, unless the portal already has it. On a day and night meter it is the
+mean of the two. At most one request is made a day, the portal's own unit.
 """
 
 import asyncio
@@ -271,7 +272,7 @@ def issue_id(entry_id: str, now: datetime) -> str:
 
 
 class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
-    """Read the reimbursement of a charge station and change it once a month."""
+    """Read the reimbursement of a charge station and keep it at the price."""
 
     config_entry: EmobilityConfigEntry
 
@@ -293,18 +294,27 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         self._store = Store[dict[str, Any]](
             hass, STORAGE_VERSION, storage_key(entry.entry_id)
         )
-        # The month handled and the last request made, as stored.
+        # The last request made, as stored.
         self.handled: dict[str, Any] = {}
+        # The amount last held against the portal, which had it or was asked
+        # for it: a price still asking for it needs no other look.
+        self._looked: Decimal | None = None
         self._failed_at: datetime | None = None
         self._error: str | None = None
-        # One read and request at a time: the button and the monthly run
+        # One read and request at a time: the button and the run by itself
         # each reading no change waiting would both send one.
         self._lock = asyncio.Lock()
 
     async def async_load(self) -> None:
-        """Restore which month was handled and the last request."""
+        """Restore the last request made."""
         stored = await self._store.async_load()
         self.handled = stored if isinstance(stored, dict) else {}
+
+    def _requested_today(self, now: datetime) -> bool:
+        """Return whether a request was already made on this local day."""
+        at = self.handled.get("requested_at")
+        made = dt_util.parse_datetime(at) if isinstance(at, str) else None
+        return made is not None and dt_util.as_local(made).date() == now.date()
 
     @callback
     def proposal(self) -> Proposal:
@@ -313,17 +323,19 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
 
     @callback
     def _due(self, now: datetime) -> bool:
-        """Return whether this month still waits for its request.
+        """Return whether a request may be made by itself now.
 
-        It does not ask whether the price is ready, only whether to look.
+        Not twice a day: a change is dated by the day, and a sensor moving
+        every hour must not reach the portal every hour. It does not ask
+        whether the price is ready, only whether to look.
         """
-        if not self.automatic or self.handled.get("month") == f"{now:%Y-%m}":
+        if not self.automatic or self._requested_today(now):
             return False
         return self._failed_at is None or now - self._failed_at >= RETRY_AFTER
 
     @callback
     def async_track_price(self) -> None:
-        """Look again whenever a price followed changes, while a month waits."""
+        """Look again whenever a price followed asks for another amount."""
 
         @callback
         def _changed(_event: Event[EventStateChangedData]) -> None:
@@ -331,7 +343,8 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
                 # The proposed reimbursement sensor shows the price as it is.
                 self.async_update_listeners()
             now = dt_util.now()
-            if self._due(now) and self.proposal().amount is not None:
+            amount = propose(self.hass, self.price_entity, now).amount
+            if self._due(now) and amount is not None and amount != self._looked:
                 self.config_entry.async_create_background_task(
                     self.hass, self.async_request_refresh(), f"{DOMAIN} reimbursement"
                 )
@@ -346,7 +359,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
 
     @override
     async def _async_update_data(self) -> ReimbursementData:
-        """Read the portal, and make this month's request if it is due.
+        """Read the portal, and ask for the price if it is due.
 
         A request that fails leaves what was read standing, with the reason
         next to it: the reimbursement shown is still the portal's.
@@ -384,7 +397,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         return ReimbursementData(station, schedule, last_change)
 
     async def async_request_now(self) -> None:
-        """Ask for the proposed reimbursement now, whatever the month.
+        """Ask for the proposed reimbursement now, even a second time a day.
 
         Nothing is sent when the portal already has it. Raises EnecoError
         saying why when nothing may be asked.
@@ -433,7 +446,7 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             self._fail(now, problem)
             raise EnecoError(problem)
         if held(data, amount):
-            await self._async_handled(now, None)
+            self._settled(amount)
             return False
         try:
             await self.client.async_set_amount(
@@ -451,14 +464,16 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
             now.date(),
             " by hand" if manual else "",
         )
-        await self._async_handled(now, amount)
+        self._settled(amount)
+        self.handled = {"amount": str(amount), "requested_at": now.isoformat()}
+        await self._store.async_save(self.handled)
         return True
 
     @callback
     def async_review_issue(self) -> None:
         """Raise a card while the price asks for what the portal does not have.
 
-        Only with the monthly update off: on, it asks by itself. The card
+        Only when it is not kept at the price by itself. The card
         goes as soon as the portal has the amount, whoever set it there, and
         last month's goes with the month. While the price or the portal
         cannot be read, the card stays as it is: deleted, one the user
@@ -506,16 +521,11 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         self._failed_at = now
         self._error = error[:500]
 
-    async def _async_handled(self, now: datetime, amount: Decimal | None) -> None:
-        """Store this month as handled, and the request if one was made."""
+    def _settled(self, amount: Decimal) -> None:
+        """Note that the portal has an amount, or was just asked for it."""
+        self._looked = amount
         self._failed_at = None
         self._error = None
-        handled: dict[str, Any] = {**self.handled, "month": f"{now:%Y-%m}"}
-        if amount is not None:
-            handled["amount"] = str(amount)
-            handled["requested_at"] = now.isoformat()
-        self.handled = handled
-        await self._store.async_save(handled)
 
 
 def storage_key(entry_id: str) -> str:
