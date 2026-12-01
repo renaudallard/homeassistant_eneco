@@ -60,7 +60,7 @@ CONF_KIND: Final = "kind"
 KIND_EMOBILITY: Final = "emobility"
 CONF_STATION: Final = "station"
 # Options of an e-mobility entry: the sensor whose price is reimbursed, and
-# whether it is asked for each month without a press of the button.
+# whether it is asked for as it changes, without a press of the button.
 CONF_PRICE_ENTITY: Final = "price_entity"
 CONF_AUTO_REIMBURSE: Final = "auto_reimburse"
 # What a price followed has to be in: an amount in another unit, cents or

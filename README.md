@@ -536,7 +536,9 @@ from the same day on, the way the portal's own form does it, and again
 whenever the price is corrected during the month. At most one request is made
 a day: a change is dated by the day, so a price that moves again the same day
 is asked for the next. Setting the entry up counts: if the portal is behind
-the price then, the request goes at once. A sensor that
+the price then, the request goes at once. It also means an amount you set by
+hand on the portal is brought back to the price at the next read; switch
+*Keep the reimbursement at the price* off to decide for yourself. A sensor that
 names the month of its price, as Belgian Electricity Prices does in its
 `snapshot_publication` attribute, is followed the moment it names the current
 month and does not say its card is stale: on 1 December 2026 that was at
@@ -626,6 +628,10 @@ back to an older release, so take a backup first if you might want to.
   reaches the form only after *Change sources*.
 - Your credentials are stored in the Home Assistant configuration, like every
   other cloud integration.
+- **A price that moves every hour is not what the charge station is for.**
+  At most one request is made a day, with the price of that moment, so a
+  dynamic contract's hourly price gives an amount of no meaning. The portal
+  has a dynamic reimbursement of its own for that.
 - **The charge station's day and night prices are only found on Belgian
   Electricity Prices.** Another price sensor is taken as it is, so on a day and
   night meter it has to hold the price to reimburse itself, such as a template
