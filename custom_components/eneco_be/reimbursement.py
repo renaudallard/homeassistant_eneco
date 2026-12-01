@@ -78,6 +78,7 @@ from .charging import ChargingCoordinator
 from .const import (
     CONF_AUTO_REIMBURSE,
     CONF_KIND,
+    CONF_MAP_CHARGES,
     CONF_PRICE_ENTITY,
     CONF_READ_CHARGING,
     CONF_STATION,
@@ -90,7 +91,7 @@ from .emobility_api import ChargeStation, EmobilityClient, Schedule, TariffChang
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: Final = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: Final = [Platform.BUTTON, Platform.GEO_LOCATION, Platform.SENSOR]
 
 STORAGE_VERSION: Final = 1
 UPDATE_INTERVAL: Final = timedelta(hours=6)
@@ -672,7 +673,11 @@ async def async_setup_emobility(
     await coordinator.async_config_entry_first_refresh()
     if entry.options.get(CONF_READ_CHARGING, True):
         coordinator.charging = ChargingCoordinator(
-            hass, entry, client, coordinator.station_id
+            hass,
+            entry,
+            client,
+            coordinator.station_id,
+            mapped=entry.options.get(CONF_MAP_CHARGES, False),
         )
         # Not the first refresh that fails the setup: the reimbursement is
         # followed all the same, and the sensors come with the first read

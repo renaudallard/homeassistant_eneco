@@ -67,6 +67,7 @@ from .const import (
     CONF_EAN,
     CONF_ENERGY_TYPE,
     CONF_KIND,
+    CONF_MAP_CHARGES,
     CONF_PRICE_ENTITY,
     CONF_READ_BILLS,
     CONF_READ_CHARGING,
@@ -143,6 +144,7 @@ REIMBURSEMENT_SCHEMA = vol.Schema(
         ),
         vol.Required(CONF_AUTO_REIMBURSE, default=True): selector.BooleanSelector(),
         vol.Required(CONF_READ_CHARGING, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_MAP_CHARGES, default=False): selector.BooleanSelector(),
     }
 )
 

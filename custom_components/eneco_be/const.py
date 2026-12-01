@@ -66,6 +66,9 @@ CONF_AUTO_REIMBURSE: Final = "auto_reimburse"
 # And whether the station's status and the last charge of each charge card
 # are read, every ten minutes. On unless switched off.
 CONF_READ_CHARGING: Final = "read_charging"
+# And, with that, whether the charges are put on the map, which keeps
+# their coordinates. Off unless asked for.
+CONF_MAP_CHARGES: Final = "map_charges"
 # What a price followed has to be in: an amount in another unit, cents or
 # per MWh, would be asked for as it stands.
 PRICE_UNITS: Final = frozenset({"EUR/kWh", "€/kWh"})

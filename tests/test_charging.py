@@ -34,10 +34,14 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.eneco_be.const import CONF_READ_CHARGING, DOMAIN
+from custom_components.eneco_be.const import (
+    CONF_MAP_CHARGES,
+    CONF_READ_CHARGING,
+    DOMAIN,
+)
 from custom_components.eneco_be.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .conftest import emobility_entry
@@ -485,7 +489,7 @@ async def test_diagnostics_name_no_card_and_no_place(
     """How many cards and what the station does, nothing of where."""
     portal.cards = {CARD: [AWAY], SPARE: []}
     set_price(hass)
-    entry = reading()
+    entry = reading(**{CONF_MAP_CHARGES: True})
     await setup(hass, entry)
 
     report = await async_get_config_entry_diagnostics(hass, entry)
@@ -494,8 +498,10 @@ async def test_diagnostics_name_no_card_and_no_place(
         "statuses": ["CHARGING"],
         "cards": 2,
         "cards_with_a_charge": 1,
+        "charges_on_the_map": 1,
         "read": True,
     }
+    assert "50.12" not in str(report)
     text = str(report)
     assert CARD not in text
     assert "Namur" not in text
@@ -517,3 +523,109 @@ async def test_an_entry_from_before_the_option_reads_them(
 
     assert state_of(hass, STATUS).state == "charging"
     assert state_of(hass, ENERGY).state == "24.269"
+
+
+def on_the_map(hass: HomeAssistant) -> list[State]:
+    """Return the charges the map shows, oldest first."""
+    return sorted(
+        hass.states.async_all("geo_location"), key=lambda state: state.entity_id
+    )
+
+
+async def test_the_charges_are_put_on_the_map(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """One point each, with the card: those at home too, which the map groups."""
+    portal.cards = {CARD: [AWAY, HOME], SPARE: []}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True}))
+
+    point, at_home = on_the_map(hass)
+    assert at_home.entity_id == "geo_location.card_6789_2026_08_20_17_48"
+    assert at_home.attributes["at_home"] is True
+    assert at_home.attributes["energy_kwh"] == 24.269
+    assert point.attributes["at_home"] is False
+    assert point.entity_id == "geo_location.card_6789_2026_08_12_11_10"
+    assert point.attributes["source"] == DOMAIN
+    assert point.attributes["latitude"] == 50.12346
+    assert point.attributes["longitude"] == 4.34568
+    assert point.attributes["card"] == "6789"
+    assert point.attributes["started"] == "2026-08-12T09:10:00Z"
+    assert point.attributes["energy_kwh"] == 18.5
+    assert point.attributes["cost"] == 11.1
+    assert point.attributes["place"] == "Fastcharge Namur"
+    assert point.attributes["city"] == "Namur"
+    # The state of such an entity is how far it is from home.
+    assert float(point.state) > 0
+
+
+async def test_nothing_is_on_the_map_unless_asked_for(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """Off by default: no point, and no coordinate anywhere."""
+    portal.cards = {CARD: [AWAY, HOME]}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+
+    assert on_the_map(hass) == []
+    assert "50.12" not in str([s.as_dict() for s in hass.states.async_all()])
+    # Not kept for a map nobody asked for either.
+    assert entry.runtime_data.charging.data.charges == {}
+
+
+async def test_the_map_follows_the_charges_as_they_come_and_age(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """A new charge gets its point at the next read; one over 30 days old goes."""
+    portal.cards = {CARD: [AWAY]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True}))
+    assert len(on_the_map(hass)) == 1
+
+    newer = charge(
+        "2026-08-21T19:02:00Z",
+        "2026-08-21T19:07:00Z",
+        9.0,
+        5.4,
+        evse="BE-ABC-E1111111-1",
+        place="Shop Wavre",
+        city="Wavre",
+    )
+    portal.cards[CARD].append(newer)
+    await tick(hass, freezer)
+    assert [point.attributes["place"] for point in on_the_map(hass)] == [
+        "Fastcharge Namur",
+        "Shop Wavre",
+    ]
+    # With the map, a card's charges are asked for over its weeks.
+    assert portal.searches[-1]["startDate"] == "2026-07-21T21:10:00"
+
+    # 12 September: the charge of 12 August is over 30 days old.
+    freezer.move_to("2026-09-12T12:00:00+00:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [point.attributes["place"] for point in on_the_map(hass)] == ["Shop Wavre"]
+
+
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        {"latitude": "north", "longitude": "4.3"},
+        {"latitude": "95.0", "longitude": "4.3"},
+        {"latitude": "50.1"},
+        None,
+    ],
+)
+async def test_a_charge_with_no_place_to_put_it_is_left_off_the_map(
+    hass: HomeAssistant, portal: Portal, coordinates: dict[str, str] | None
+) -> None:
+    """Coordinates that are none, or not on the globe."""
+    lost = charge("2026-08-12T09:10:00Z", "2026-08-12T09:55:00Z", 18.5, 11.1, evse="X")
+    lost["location"]["coordinates"] = coordinates
+    portal.cards = {CARD: [lost]}
+    set_price(hass)
+    await setup(hass, reading(**{CONF_MAP_CHARGES: True}))
+
+    assert on_the_map(hass) == []
+    assert state_of(hass, ENERGY).state == "18.5"

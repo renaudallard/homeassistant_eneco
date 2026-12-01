@@ -119,6 +119,9 @@ class ChargeSession:
     place: str | None
     city: str | None
     evse_uid: str | None
+    # Where it was made, for the map only: no sensor shows it.
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,10 +177,25 @@ def _evses(entry: dict[str, Any]) -> tuple[Evse, ...]:
     )
 
 
+def _degrees(value: Any, most: float) -> float | None:
+    """Return a coordinate of the portal, or None when it is not one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        degrees = float(value)
+    except ValueError:
+        return None
+    return degrees if -most <= degrees <= most else None
+
+
 def _session(row: dict[str, Any]) -> ChargeSession:
     """Return the charge a row of a card's sessions describes."""
     location = row.get("location")
     where = location if isinstance(location, dict) else {}
+    coordinates = where.get("coordinates")
+    point = coordinates if isinstance(coordinates, dict) else {}
+    latitude = _degrees(point.get("latitude"), 90)
+    longitude = _degrees(point.get("longitude"), 180)
     return ChargeSession(
         started=row["start_date_time"],
         stopped=_text(row.get("stop_date_time")),
@@ -187,6 +205,9 @@ def _session(row: dict[str, Any]) -> ChargeSession:
         place=_text(where.get("name")),
         city=_text(where.get("city")),
         evse_uid=_text(row.get("evse_uid")),
+        # Both or neither: half a place is none.
+        latitude=latitude if longitude is not None else None,
+        longitude=longitude if latitude is not None else None,
     )
 
 
@@ -410,10 +431,10 @@ class EmobilityClient:
             ],
         )
 
-    async def async_get_last_session(
+    async def async_get_sessions(
         self, card: str, start: datetime, end: datetime
-    ) -> ChargeSession | None:
-        """Return the newest charge made with a card between two local times.
+    ) -> list[ChargeSession]:
+        """Return the charges made with a card between two local times, oldest first.
 
         The page asks with times in the browser's zone, with no zone given.
         Charges come as they are billed, so one can show hours or days late.
@@ -436,14 +457,14 @@ class EmobilityClient:
         if not isinstance(rows, list):
             raise EnecoConnectionError("the e-mobility portal sent no charges")
         # ISO times in UTC, all written alike, so they sort as text.
-        dated = [
-            row
-            for row in rows[:_MAX_SESSIONS]
-            if isinstance(row, dict) and isinstance(row.get("start_date_time"), str)
-        ]
-        if not dated:
-            return None
-        return _session(max(dated, key=lambda row: row["start_date_time"]))
+        return sorted(
+            (
+                _session(row)
+                for row in rows[:_MAX_SESSIONS]
+                if isinstance(row, dict) and isinstance(row.get("start_date_time"), str)
+            ),
+            key=lambda session: session.started,
+        )
 
     async def async_get_last_stop(
         self, evse: str, start: datetime, end: datetime

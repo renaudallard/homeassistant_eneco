@@ -54,6 +54,10 @@ MAX_WINDOW: Final = timedelta(days=360)
 # first time, to find the last charge of a card seldom used, then a month
 # while it has none, as charges are listed when billed and can show days late.
 LATER_LOOK: Final = timedelta(days=31)
+# What the map holds: the charges of the last weeks, and no more of them
+# than a map can show apart.
+MAP_WINDOW: Final = timedelta(days=30)
+MAX_MAPPED: Final = 50
 # The times are sent without a zone, the way the page does: a day more on
 # each side covers whichever one the portal reads them in.
 MARGIN: Final = timedelta(days=1)
@@ -71,9 +75,30 @@ class ChargingData:
 
     evses: tuple[Evse, ...]
     sessions: dict[str, ChargeSession | None]
+    # By card, the charges of the last weeks, to put on the map. Empty unless
+    # that was asked for.
+    charges: dict[str, tuple[ChargeSession, ...]]
     # By charge point, when the charge ended that its busy status never
     # followed: the portal has left one charging hours after the car was gone.
     ended: dict[str, str]
+
+
+def _for_the_map(
+    listed: list[ChargeSession], now: datetime
+) -> tuple[ChargeSession, ...]:
+    """Return the charges to put on the map: the recent ones that have a place.
+
+    Those at the station itself too: the map groups the points that fall
+    on one another, and opens the group.
+    """
+    since = now - MAP_WINDOW
+    return tuple(
+        session
+        for session in listed
+        if session.latitude is not None
+        and (started := dt_util.parse_datetime(session.started)) is not None
+        and started >= since
+    )[-MAX_MAPPED:]
 
 
 class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
@@ -85,6 +110,8 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         entry: ConfigEntry,
         client: EmobilityClient,
         station_id: str,
+        *,
+        mapped: bool = False,
     ) -> None:
         """Bind the coordinator to the entry's charge station."""
         super().__init__(
@@ -96,6 +123,8 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         )
         self.client = client
         self.station_id = station_id
+        # Whether the charges made elsewhere are kept for the map.
+        self.mapped = mapped
         # The last charge found for each card, kept when a read finds none
         # newer, and the cards already looked a year back for.
         self._last: dict[str, ChargeSession] = {}
@@ -114,9 +143,13 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         furthest = until - MAX_WINDOW
         known = self._last.get(card)
         started = dt_util.parse_datetime(known.started) if known else None
-        if started is not None:
-            return max(dt_util.as_local(started) - MARGIN, furthest)
-        return now - LATER_LOOK if card in self._looked_far else furthest
+        if started is None:
+            return now - LATER_LOOK if card in self._looked_far else furthest
+        since = dt_util.as_local(started) - MARGIN
+        if self.mapped:
+            # The map shows weeks of charges, not only the last one.
+            since = min(since, now - MAP_WINDOW - MARGIN)
+        return max(since, furthest)
 
     @override
     async def _async_update_data(self) -> ChargingData:
@@ -130,11 +163,15 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
                 raise UpdateFailed("the login no longer lists the charge station")
             now = dt_util.now()
             sessions: dict[str, ChargeSession | None] = {}
+            charges: dict[str, tuple[ChargeSession, ...]] = {}
             until = now + MARGIN
             for card in cards:
-                found = await self.client.async_get_last_session(
+                listed = await self.client.async_get_sessions(
                     card.identifier, self._since(card.identifier, now, until), until
                 )
+                found = listed[-1] if listed else None
+                if self.mapped:
+                    charges[card.identifier] = _for_the_map(listed, now)
                 self._looked_far.add(card.identifier)
                 known = self._last.get(card.identifier)
                 if found is not None and (
@@ -154,7 +191,7 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         except EnecoError as err:
             raise UpdateFailed(str(err)) from err
         self.read = True
-        return ChargingData(station.evses, sessions, ended)
+        return ChargingData(station.evses, sessions, charges, ended)
 
     async def _async_ended(self, evse: Evse, until: datetime) -> str | None:
         """Return when the charge a busy status stands for ended, if it has.

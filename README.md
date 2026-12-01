@@ -522,8 +522,8 @@ time the price changes.
 3. **Reimbursement.** The price sensor to follow, which has to be in EUR/kWh,
    offered as the *Current price* of a [Belgian Electricity Prices](https://github.com/renaudallard/homeassistant_be_electricity_prices)
    entry when there is one, whether to keep the reimbursement at the price
-   without being asked, and whether to read the station's status and the
-   charge cards.
+   without being asked, whether to read the station's status and the
+   charge cards, and whether to put the charges on the map.
 
 The entry has no meters and needs no energy login. Its price is the sensor's,
 VAT included, **rounded up to the cent**: 0.512 €/kWh is asked for as 0.52. On
@@ -611,12 +611,37 @@ too: one that ended after the status was last updated means the car is gone,
 and the sensor shows *available*, with the portal's own word in
 `portal_status` and the end of that charge in `charge_ended`. Charges are listed once billed, so one made
 away from home can show hours or days late. Where a car stood is kept by the
-name and the city of the place only, never the street or the coordinates,
-and the diagnostics name no card and no place. A card the login gains gets
+name and the city of the place only, never the street or the coordinates
+(unless you ask for [the map](#charges-on-the-map)), and the diagnostics
+name no card and no place. A card the login gains gets
 its sensors at the next read; one it loses goes when the entry is next
 loaded. While the portal cannot be read these sensors are unavailable,
 rather than showing a status that may be old, and the reimbursement is
 followed all the same.
+
+#### Charges on the map
+
+Off by default, as it keeps where a car stood to the coordinates. With *Put
+the charges on the map* ticked in the options, each charge of the last 30
+days becomes a point on the map: a `geo_location` entity named by the card
+and when the charge began, such as
+`geo_location.card_6789_2026_08_12_11_10`, with the `card`, `started`,
+`ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city` and `at_home`
+as attributes, and its distance from home as its state. To see them, add a
+*Map* card with:
+
+```yaml
+type: map
+geo_location_sources:
+  - eneco_be
+```
+
+A point comes with the read that first lists its charge and goes once the
+charge is over 30 days old; at most the 50 newest of a card are shown.
+Charges at your own charge station fall on one another: the map groups
+them into one marker with their number, which opens into the charges, unless
+grouping is switched off on the card. The points are in no registry and leave nothing behind when the
+option is switched off, and the diagnostics only count them.
 
 If the price sensor followed is renamed or removed, nothing can be followed
 any more: a repair card names it until another is chosen under *Configure*, or

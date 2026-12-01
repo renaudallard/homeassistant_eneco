@@ -186,5 +186,6 @@ def _charging(coordinator: ReimbursementCoordinator | None) -> dict[str, Any] | 
         "statuses": [evse.status for evse in charging.data.evses],
         "cards": len(sessions),
         "cards_with_a_charge": sum(1 for last in sessions.values() if last),
+        "charges_on_the_map": sum(len(c) for c in charging.data.charges.values()),
         "read": charging.last_update_success,
     }
