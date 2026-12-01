@@ -86,21 +86,89 @@ def main() -> int:
         "options": set(),
     }
 
+    # An error on one field is returned by a helper as {CONF_X: "reason"},
+    # and belongs to every flow calling that helper.
+    helpers = dict(
+        re.findall(
+            r'^def (_[a-z_]+_errors)\(.*?\{CONF_[A-Z_]+: "([a-z_]+)"\}',
+            code + options,
+            re.MULTILINE | re.DOTALL,
+        )
+    )
+
     for name, code, section in flows:
         steps = set(re.findall(r'step_id="([a-z_]+)"', code))
         problems += [
             f"{name}: step {s} has no strings entry"
             for s in sorted(steps - set(section["step"]))
         ]
-        aborts = set(re.findall(r'reason="([a-z_]+)"', code)) | implicit[name]
+        # A reason spelled out, or handed to Home Assistant to abort with.
+        aborts = (
+            set(re.findall(r'reason="([a-z_]+)"', code))
+            | set(re.findall(r'\(error="([a-z_]+)"\)', code))
+            | implicit[name]
+        )
         problems += [
             f"{name}: abort reason {r} has no strings entry"
             for r in sorted(aborts - set(section.get("abort", {})))
         ]
-        errors = set(re.findall(r'errors\["base"\] = "([a-z_]+)"', code))
+        errors = set(re.findall(r'errors\["base"\] = "([a-z_]+)"', code)) | {
+            reason for helper, reason in helpers.items() if f"{helper}(" in code
+        }
         problems += [
             f"{name}: error {e} has no strings entry"
             for e in sorted(errors - set(section.get("error", {})))
+        ]
+        # A menu names its choices by the step each one leads to.
+        for step, listed in re.findall(
+            r'async_show_menu\(\s*step_id="([a-z_]+)",\s*menu_options=\[([^\]]*)\]',
+            code,
+        ):
+            choices = set(re.findall(r'"([a-z_]+)"', listed))
+            labels = set(section["step"].get(step, {}).get("menu_options", {}))
+            problems += [
+                f"{name}: menu choice {c} of step {step} has no strings entry"
+                for c in sorted(choices - labels)
+            ]
+            problems += [
+                f"{name}: menu label {c} of step {step} is no choice in the code"
+                for c in sorted(labels - choices)
+            ]
+
+    # The repair cards, and the fix flow of the ones that have one.
+    raised = set()
+    for module in ("coordinator.py", "reimbursement.py"):
+        raised |= set(
+            re.findall(
+                r'translation_key="([a-z_]+)"',
+                (BASE / module).read_text(encoding="utf-8"),
+            )
+        )
+    issues = strings["issues"]
+    problems += [
+        f"issue {i} has no strings entry" for i in sorted(raised - set(issues))
+    ]
+    problems += [
+        f"strings.json: issue {i} is raised nowhere"
+        for i in sorted(set(issues) - raised)
+    ]
+    repairs = (BASE / "repairs.py").read_text(encoding="utf-8")
+    for issue, texts in issues.items():
+        fix = texts.get("fix_flow")
+        if fix is None:
+            continue
+        problems += [
+            f"issue {issue}: fix step {s} has no strings entry"
+            for s in sorted(
+                set(re.findall(r'step_id="([a-z_]+)"', repairs)) - set(fix["step"])
+            )
+        ]
+        problems += [
+            f"issue {issue}: fix abort reason {r} has no strings entry"
+            for r in sorted(
+                set(re.findall(r'reason="([a-z_]+)"', repairs))
+                - set(fix.get("abort", {}))
+            )
         ]
 
     # Every platform that declares entity names, so adding one to strings.json
@@ -110,11 +178,16 @@ def main() -> int:
     for platform in strings["entity"]:
         entities += (BASE / f"{platform}.py").read_text(encoding="utf-8")
         declared |= set(strings["entity"][platform])
+    # The charge station's entities hand their key to their base class.
+    used = set(re.findall(r'translation_key="([a-z_]+)"', entities)) | set(
+        re.findall(
+            r'super\(\).__init__\(coordinator, "([a-z_]+)"\)',
+            (BASE / "reimbursement_entity.py").read_text(encoding="utf-8"),
+        )
+    )
     problems += [
         f"entity translation_key {t} has no strings entry"
-        for t in sorted(
-            set(re.findall(r'translation_key="([a-z_]+)"', entities)) - declared
-        )
+        for t in sorted(used - declared)
     ]
 
     # An enum sensor renders through its state translations, so a status the
