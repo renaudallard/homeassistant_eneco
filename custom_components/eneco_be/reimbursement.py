@@ -75,8 +75,9 @@ PLATFORMS: Final = [Platform.BUTTON, Platform.SENSOR]
 
 STORAGE_VERSION: Final = 1
 UPDATE_INTERVAL: Final = timedelta(hours=6)
-# Not before this on the 1st: a price sensor saying nothing of its month can
-# still hold the last one's around midnight.
+# Not before this on the 1st for a price sensor saying nothing of its month,
+# which can still hold the last one's around midnight. One naming its month
+# is taken as soon as it names this one.
 RUN_FROM: Final = time(6, 0)
 # A request that failed is not tried again sooner than this.
 RETRY_AFTER: Final = timedelta(hours=1)
@@ -187,7 +188,8 @@ def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
     """Return the price rounded up to the cent, once it is this month's.
 
     A sensor naming the month its price is for must name this one and not
-    say it is stale. One that names none is taken as it is. On two bands,
+    say it is stale. One that names none is taken as it is, from 06:00 on
+    the 1st. On two bands,
     the price is the mean of the day and night prices.
     """
     price = _price(hass, entity_id)
@@ -200,6 +202,8 @@ def propose(hass: HomeAssistant, entity_id: str, now: datetime) -> Proposal:
     label = attributes.get(ATTR_PUBLICATION)
     if label is not None and label_month(str(label)) != (now.year, now.month):
         return Proposal(None, "the price sensor does not have this month's price yet")
+    if label is None and now.day == 1 and now.time() < RUN_FROM:
+        return Proposal(None, "the price sensor does not say its price is this month's")
     if (bands := band_sensors(hass, entity_id)) is not None:
         day, night = (_price(hass, band) for band in bands)
         if day is None or night is None:
@@ -295,8 +299,6 @@ class ReimbursementCoordinator(DataUpdateCoordinator[ReimbursementData]):
         It does not ask whether the price is ready, only whether to look.
         """
         if not self.automatic or self.handled.get("month") == f"{now:%Y-%m}":
-            return False
-        if now.day == 1 and now.time() < RUN_FROM:
             return False
         return self._failed_at is None or now - self._failed_at >= RETRY_AFTER
 

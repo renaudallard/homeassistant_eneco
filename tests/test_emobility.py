@@ -415,6 +415,22 @@ async def test_not_before_six_on_the_first(
     assert portal.posted[0]["run_date"] == "2026-08-31T22:00:00.000Z"
 
 
+async def test_a_sensor_naming_its_month_is_followed_at_once(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """The card came out at 01:01: asked for then, not at 06:00."""
+    freezer.move_to("2026-08-31T22:00:00+00:00")
+    set_price(hass, "0.434382", "august 2026")
+    await setup(hass, emobility_entry())
+    assert portal.posted == []
+
+    freezer.move_to("2026-08-31T23:01:00+00:00")
+    set_price(hass, "0.515982", "september 2026")
+    await hass.async_block_till_done()
+    assert [body["reimbursement_amount"] for body in portal.posted] == [0.52]
+    assert portal.posted[0]["run_date"] == "2026-08-31T22:00:00.000Z"
+
+
 async def test_switched_off_only_the_button_asks(
     hass: HomeAssistant, portal: Portal
 ) -> None:

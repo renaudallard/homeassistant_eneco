@@ -107,7 +107,7 @@
         },
         "data_description": {
           "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
-          "auto_reimburse": "À partir de 06:00 le 1er, dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Désactivé, seul le bouton Demander le remboursement le demande."
+          "auto_reimburse": "Dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
         }
       }
     },
@@ -221,7 +221,7 @@
         },
         "data_description": {
           "price_entity": "Un capteur indiquant le prix payé par kWh, TVA comprise, comme le Prix actuel d'une entrée Eneco de Belgian Electricity Prices. Ce prix arrondi au cent supérieur est demandé : 0,512 devient 0,52. Si le capteur indique le mois de son prix, comme le fait Belgian Electricity Prices, ce doit être le mois en cours. Sur un compteur facturé en prix jour et nuit, où Belgian Electricity Prices a les capteurs Prix heures pleines (jour) et Prix heures creuses (nuit), c'est la moyenne des deux qui est utilisée.",
-          "auto_reimburse": "À partir de 06:00 le 1er, dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Désactivé, seul le bouton Demander le remboursement le demande."
+          "auto_reimburse": "Dès que le capteur a le prix du mois, le demander à partir de ce jour, sauf si le portail l'a déjà. Un capteur qui n'indique pas le mois de son prix est attendu jusqu'à 06:00 le 1er. Désactivé, seul le bouton Demander le remboursement le demande."
         }
       }
     }

@@ -107,7 +107,7 @@
         },
         "data_description": {
           "price_entity": "Een sensor met de betaalde prijs per kWh, btw inbegrepen, zoals de Huidige prijs van een Eneco-item van Belgian Electricity Prices. Die prijs, naar boven afgerond op de cent, wordt aangevraagd: 0,512 wordt 0,52. Als de sensor de maand van zijn prijs vermeldt, zoals Belgian Electricity Prices doet, moet dat de huidige maand zijn. Op een meter met dag- en nachtprijs, waarvoor Belgian Electricity Prices de sensoren Piekprijs (dag) en Dalprijs (nacht) heeft, wordt in de plaats het gemiddelde van die twee gebruikt.",
-          "auto_reimburse": "Vanaf 06:00 op de 1e, zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
+          "auto_reimburse": "Zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Op een sensor die de maand van zijn prijs niet vermeldt, wordt gewacht tot 06:00 op de 1e. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
         }
       }
     },
@@ -221,7 +221,7 @@
         },
         "data_description": {
           "price_entity": "Een sensor met de betaalde prijs per kWh, btw inbegrepen, zoals de Huidige prijs van een Eneco-item van Belgian Electricity Prices. Die prijs, naar boven afgerond op de cent, wordt aangevraagd: 0,512 wordt 0,52. Als de sensor de maand van zijn prijs vermeldt, zoals Belgian Electricity Prices doet, moet dat de huidige maand zijn. Op een meter met dag- en nachtprijs, waarvoor Belgian Electricity Prices de sensoren Piekprijs (dag) en Dalprijs (nacht) heeft, wordt in de plaats het gemiddelde van die twee gebruikt.",
-          "auto_reimburse": "Vanaf 06:00 op de 1e, zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
+          "auto_reimburse": "Zodra de sensor de prijs van de maand heeft, die vanaf die dag aanvragen, tenzij het portaal ze al heeft. Op een sensor die de maand van zijn prijs niet vermeldt, wordt gewacht tot 06:00 op de 1e. Uitgeschakeld vraagt alleen de knop Terugbetaling aanvragen ze aan."
         }
       }
     }

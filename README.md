@@ -530,12 +530,14 @@ price, the mean of those two is used instead, rounded up the same way: the
 current price switches between them through the day. If one of the two has no
 price, nothing is asked for until it has one.
 
-From 06:00 on the 1st of each month, as soon as the sensor has the new
-month's price, that price is asked for from the same day on, the way the
-portal's own form does it. A sensor that names the month of its price, as
-Belgian Electricity Prices does in its `snapshot_publication` attribute, must
-name the current month and not say its card is stale, so last month's price
-is never sent; the request waits for the new card however late it comes. Each
+As soon as the sensor has the new month's price, that price is asked for
+from the same day on, the way the portal's own form does it. A sensor that
+names the month of its price, as Belgian Electricity Prices does in its
+`snapshot_publication` attribute, is followed the moment it names the current
+month and does not say its card is stale: on 1 December 2026 that was at
+01:01. Last month's price is never sent, and the request waits for the new
+card however late it comes. A sensor that names no month is only taken from
+06:00 on the 1st, since around midnight it can still hold last month's price. Each
 month is handled once, and a restart does not send it again. Nothing is sent
 when the portal already has the amount: as the current reimbursement, as a
 change waiting for its day, or as the newest change in its history, which is
