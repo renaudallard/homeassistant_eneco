@@ -311,26 +311,40 @@
         "name": "Status",
         "state": {
           "available": "Beschikbaar",
-          "blocked": "Geblokkeerd",
-          "charging": "In gebruik",
-          "inoperative": "Buiten werking",
+          "preparing": "Voorbereiden",
+          "charging": "Aan het laden",
+          "suspendedevse": "Gepauzeerd door de laadpaal",
+          "suspendedev": "Gepauzeerd door de wagen",
+          "finishing": "Afronden",
+          "reserved": "Gereserveerd",
+          "unavailable": "Niet beschikbaar",
+          "faulted": "Storing",
           "outoforder": "Defect",
+          "occupied": "Bezet",
+          "blocked": "Geblokkeerd",
+          "inoperative": "Buiten werking",
           "planned": "Gepland",
-          "removed": "Verwijderd",
-          "reserved": "Gereserveerd"
+          "removed": "Verwijderd"
         }
       },
       "station_status_numbered": {
         "name": "Status {number}",
         "state": {
           "available": "Beschikbaar",
-          "blocked": "Geblokkeerd",
-          "charging": "In gebruik",
-          "inoperative": "Buiten werking",
+          "preparing": "Voorbereiden",
+          "charging": "Aan het laden",
+          "suspendedevse": "Gepauzeerd door de laadpaal",
+          "suspendedev": "Gepauzeerd door de wagen",
+          "finishing": "Afronden",
+          "reserved": "Gereserveerd",
+          "unavailable": "Niet beschikbaar",
+          "faulted": "Storing",
           "outoforder": "Defect",
+          "occupied": "Bezet",
+          "blocked": "Geblokkeerd",
+          "inoperative": "Buiten werking",
           "planned": "Gepland",
-          "removed": "Verwijderd",
-          "reserved": "Gereserveerd"
+          "removed": "Verwijderd"
         }
       },
       "last_charge": {

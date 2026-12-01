@@ -311,26 +311,40 @@
         "name": "Status",
         "state": {
           "available": "Available",
-          "blocked": "Blocked",
-          "charging": "In use",
-          "inoperative": "Inoperative",
+          "preparing": "Preparing",
+          "charging": "Charging",
+          "suspendedevse": "Paused by the station",
+          "suspendedev": "Paused by the car",
+          "finishing": "Finishing",
+          "reserved": "Reserved",
+          "unavailable": "Unavailable",
+          "faulted": "Faulted",
           "outoforder": "Out of order",
+          "occupied": "Occupied",
+          "blocked": "Blocked",
+          "inoperative": "Inoperative",
           "planned": "Planned",
-          "removed": "Removed",
-          "reserved": "Reserved"
+          "removed": "Removed"
         }
       },
       "station_status_numbered": {
         "name": "Status {number}",
         "state": {
           "available": "Available",
-          "blocked": "Blocked",
-          "charging": "In use",
-          "inoperative": "Inoperative",
+          "preparing": "Preparing",
+          "charging": "Charging",
+          "suspendedevse": "Paused by the station",
+          "suspendedev": "Paused by the car",
+          "finishing": "Finishing",
+          "reserved": "Reserved",
+          "unavailable": "Unavailable",
+          "faulted": "Faulted",
           "outoforder": "Out of order",
+          "occupied": "Occupied",
+          "blocked": "Blocked",
+          "inoperative": "Inoperative",
           "planned": "Planned",
-          "removed": "Removed",
-          "reserved": "Reserved"
+          "removed": "Removed"
         }
       },
       "last_charge": {

@@ -311,26 +311,40 @@
         "name": "Status",
         "state": {
           "available": "Verfügbar",
-          "blocked": "Blockiert",
-          "charging": "In Benutzung",
-          "inoperative": "Außer Betrieb",
+          "preparing": "Vorbereitung",
+          "charging": "Lädt",
+          "suspendedevse": "Von der Station pausiert",
+          "suspendedev": "Vom Fahrzeug pausiert",
+          "finishing": "Wird beendet",
+          "reserved": "Reserviert",
+          "unavailable": "Nicht verfügbar",
+          "faulted": "Störung",
           "outoforder": "Defekt",
+          "occupied": "Belegt",
+          "blocked": "Blockiert",
+          "inoperative": "Außer Betrieb",
           "planned": "Geplant",
-          "removed": "Entfernt",
-          "reserved": "Reserviert"
+          "removed": "Entfernt"
         }
       },
       "station_status_numbered": {
         "name": "Status {number}",
         "state": {
           "available": "Verfügbar",
-          "blocked": "Blockiert",
-          "charging": "In Benutzung",
-          "inoperative": "Außer Betrieb",
+          "preparing": "Vorbereitung",
+          "charging": "Lädt",
+          "suspendedevse": "Von der Station pausiert",
+          "suspendedev": "Vom Fahrzeug pausiert",
+          "finishing": "Wird beendet",
+          "reserved": "Reserviert",
+          "unavailable": "Nicht verfügbar",
+          "faulted": "Störung",
           "outoforder": "Defekt",
+          "occupied": "Belegt",
+          "blocked": "Blockiert",
+          "inoperative": "Außer Betrieb",
           "planned": "Geplant",
-          "removed": "Entfernt",
-          "reserved": "Reserviert"
+          "removed": "Entfernt"
         }
       },
       "last_charge": {

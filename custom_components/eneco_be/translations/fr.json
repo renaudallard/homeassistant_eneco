@@ -311,26 +311,40 @@
         "name": "État",
         "state": {
           "available": "Disponible",
-          "blocked": "Bloquée",
-          "charging": "Utilisée",
-          "inoperative": "Inopérante",
+          "preparing": "En préparation",
+          "charging": "En charge",
+          "suspendedevse": "Suspendue par la borne",
+          "suspendedev": "Suspendue par la voiture",
+          "finishing": "En fin de charge",
+          "reserved": "Réservée",
+          "unavailable": "Indisponible",
+          "faulted": "En défaut",
           "outoforder": "Hors service",
+          "occupied": "Occupée",
+          "blocked": "Bloquée",
+          "inoperative": "Inopérante",
           "planned": "Planifiée",
-          "removed": "Retirée",
-          "reserved": "Réservée"
+          "removed": "Retirée"
         }
       },
       "station_status_numbered": {
         "name": "État {number}",
         "state": {
           "available": "Disponible",
-          "blocked": "Bloquée",
-          "charging": "Utilisée",
-          "inoperative": "Inopérante",
+          "preparing": "En préparation",
+          "charging": "En charge",
+          "suspendedevse": "Suspendue par la borne",
+          "suspendedev": "Suspendue par la voiture",
+          "finishing": "En fin de charge",
+          "reserved": "Réservée",
+          "unavailable": "Indisponible",
+          "faulted": "En défaut",
           "outoforder": "Hors service",
+          "occupied": "Occupée",
+          "blocked": "Bloquée",
+          "inoperative": "Inopérante",
           "planned": "Planifiée",
-          "removed": "Retirée",
-          "reserved": "Réservée"
+          "removed": "Retirée"
         }
       },
       "last_charge": {

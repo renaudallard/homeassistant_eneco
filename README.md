@@ -597,15 +597,14 @@ charge card of the login, at home or anywhere else:
 
 | Entity | Purpose |
 | --- | --- |
-| `sensor.*_charge_station_status` | What the charge point is doing, in the portal's words: available, in use, blocked, out of order and so on, with `last_updated` and `idle_since` |
+| `sensor.*_charge_station_status` | What the charge point is doing, in the words of the portal's own page: available, preparing, charging, paused by the car or by the station, finishing, occupied, faulted, out of order and so on, with `last_updated` and `idle_since` |
 | `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, and `at_home`, whether it was at your own charge station |
 | `sensor.eneco_charge_card_*_last_charge_energy` | What that charge took, in kWh |
 | `sensor.eneco_charge_card_*_last_charge_cost` | What the portal counts for it, in EUR: its cost at a public charger, what is reimbursed at home |
 
 Each card is a device of its own, named by the last characters of its number.
-A station with several charge points gets a numbered status for each. *In
-use* is the portal's word for a car plugged in, charging or not; `idle_since`
-says since when it draws nothing. Charges are listed once billed, so one made
+A station with several charge points gets a numbered status for each;
+`idle_since` says since when the car draws nothing. Charges are listed once billed, so one made
 away from home can show hours or days late. Where a car stood is kept by the
 name and the city of the place only, never the street or the coordinates,
 and the diagnostics name no card and no place. A card the login gains gets

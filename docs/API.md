@@ -425,8 +425,10 @@ is asked for.
 ### Charge points and charge cards
 
 `POST /products/get-products/` also lists, for each charge station, its `evses[]`: `uid`,
-`status` in OCPI's words (`AVAILABLE`, `CHARGING`, ...; `CHARGING` was seen for a car
-plugged in hours after it stopped drawing), `last_updated`, `idle_since` and its
+`status` (`AVAILABLE` and `CHARGING` seen; the page lowers it and knows `available`,
+`preparing`, `charging`, `suspendedevse`, `suspendedev`, `finishing`, `reserved`,
+`unavailable`, `faulted`, `outoforder`, `unknown` and `occupied`), `last_updated`,
+`idle_since` and its
 `connectors[]`. `GET /chargestation/evse/{evseUid}` gives the same for one charge point,
 with the address of the station. The page reads it again every four minutes.
 

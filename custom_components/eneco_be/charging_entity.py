@@ -47,17 +47,25 @@ from .const import DOMAIN
 from .emobility_api import CARDS_URL, ChargeSession, Evse
 from .reimbursement_entity import station_device
 
-# OCPI's states of a charge point, in lower case. Its UNKNOWN is left out: it
-# is what Home Assistant already calls a state it does not know.
+# The states the portal's own page has a word for, a charger's, and OCPI's
+# beside them, all in lower case. UNKNOWN is left out: it is what Home
+# Assistant already calls a state it does not know.
 STATUSES: Final = (
     "available",
-    "blocked",
+    "preparing",
     "charging",
-    "inoperative",
+    "suspendedevse",
+    "suspendedev",
+    "finishing",
+    "reserved",
+    "unavailable",
+    "faulted",
     "outoforder",
+    "occupied",
+    "blocked",
+    "inoperative",
     "planned",
     "removed",
-    "reserved",
 )
 STATUS: Final = "station_status"
 CARD_PREFIX: Final = "card_"

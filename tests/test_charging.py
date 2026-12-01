@@ -158,6 +158,30 @@ async def test_a_charge_away_from_home_says_so(
     assert last.attributes["at_home"] is False
 
 
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        ("AVAILABLE", "available"),
+        ("SuspendedEV", "suspendedev"),
+        ("SUSPENDEDEVSE", "suspendedevse"),
+        ("Finishing", "finishing"),
+        ("OCCUPIED", "occupied"),
+        ("Faulted", "faulted"),
+        ("OUTOFORDER", "outoforder"),
+        ("BLOCKED", "blocked"),
+    ],
+)
+async def test_the_status_is_told_in_the_words_of_the_page(
+    hass: HomeAssistant, portal: Portal, status: str, state: str
+) -> None:
+    """A charger's words, as the portal's page knows them, in any case."""
+    portal.evses[0]["status"] = status
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert state_of(hass, STATUS).state == state
+
+
 @pytest.mark.parametrize("status", ["UNKNOWN", "SOMETHING_NEW", ""])
 async def test_a_status_with_no_word_here_is_unknown(
     hass: HomeAssistant, portal: Portal, status: str

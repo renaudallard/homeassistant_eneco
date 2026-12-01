@@ -60,7 +60,12 @@
         "default": "mdi:ev-station",
         "state": {
           "charging": "mdi:ev-plug-type2",
+          "suspendedev": "mdi:pause-circle-outline",
+          "suspendedevse": "mdi:pause-circle-outline",
+          "occupied": "mdi:car-electric",
+          "faulted": "mdi:alert-circle-outline",
           "outoforder": "mdi:alert-circle-outline",
+          "unavailable": "mdi:power-plug-off-outline",
           "inoperative": "mdi:power-plug-off-outline"
         }
       },
@@ -68,7 +73,12 @@
         "default": "mdi:ev-station",
         "state": {
           "charging": "mdi:ev-plug-type2",
+          "suspendedev": "mdi:pause-circle-outline",
+          "suspendedevse": "mdi:pause-circle-outline",
+          "occupied": "mdi:car-electric",
+          "faulted": "mdi:alert-circle-outline",
           "outoforder": "mdi:alert-circle-outline",
+          "unavailable": "mdi:power-plug-off-outline",
           "inoperative": "mdi:power-plug-off-outline"
         }
       },
