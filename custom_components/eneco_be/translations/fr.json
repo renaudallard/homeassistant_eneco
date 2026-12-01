@@ -359,6 +359,15 @@
       },
       "last_charge_cost": {
         "name": "Coût de la dernière recharge"
+      },
+      "home_this_month": {
+        "name": "Rechargé à domicile ce mois-ci"
+      },
+      "public_this_month": {
+        "name": "Rechargé sur bornes publiques ce mois-ci"
+      },
+      "fast_this_month": {
+        "name": "Recharge rapide ce mois-ci"
       }
     },
     "time": {

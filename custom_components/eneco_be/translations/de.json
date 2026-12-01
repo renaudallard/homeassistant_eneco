@@ -359,6 +359,15 @@
       },
       "last_charge_cost": {
         "name": "Kosten des letzten Ladevorgangs"
+      },
+      "home_this_month": {
+        "name": "Zu Hause geladen in diesem Monat"
+      },
+      "public_this_month": {
+        "name": "Öffentlich geladen in diesem Monat"
+      },
+      "fast_this_month": {
+        "name": "Schnell geladen in diesem Monat"
       }
     },
     "time": {

@@ -90,6 +90,15 @@
       },
       "last_charge_cost": {
         "default": "mdi:cash"
+      },
+      "home_this_month": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "public_this_month": {
+        "default": "mdi:ev-station"
+      },
+      "fast_this_month": {
+        "default": "mdi:flash"
       }
     },
     "time": {

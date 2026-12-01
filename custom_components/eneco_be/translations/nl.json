@@ -359,6 +359,15 @@
       },
       "last_charge_cost": {
         "name": "Kosten laatste laadbeurt"
+      },
+      "home_this_month": {
+        "name": "Thuis geladen deze maand"
+      },
+      "public_this_month": {
+        "name": "Publiek geladen deze maand"
+      },
+      "fast_this_month": {
+        "name": "Snel geladen deze maand"
       }
     },
     "time": {

@@ -27,12 +27,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Final, override
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
@@ -42,7 +44,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .charging import ChargingCoordinator
+from .charging import ChargingCoordinator, MonthTotals
 from .const import DOMAIN
 from .emobility_api import CARDS_URL, ChargeSession, Evse
 from .reimbursement_entity import station_device
@@ -107,6 +109,45 @@ CARD_SENSORS: Final = (
         value_fn=lambda session: _float(session.cost),
     ),
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class MonthSensorDescription(SensorEntityDescription):
+    """Describes a sensor of what a card charged since the month began."""
+
+    value_fn: Callable[[MonthTotals], Decimal]
+
+
+MONTH_SENSORS: Final = tuple(
+    MonthSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        # A sum that starts again each month, and can be put right by a
+        # charge listed late: a total with its last reset, not one that
+        # only ever grows.
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=1,
+        value_fn=value_fn,
+    )
+    for key, value_fn in (
+        ("home_this_month", lambda month: month.home),
+        ("public_this_month", lambda month: month.public),
+        ("fast_this_month", lambda month: month.fast),
+    )
+)
+
+
+def card_device(card: str) -> DeviceInfo:
+    """Return the device that stands for a charge card."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{CARD_PREFIX}{card}")},
+        entry_type=DeviceEntryType.SERVICE,
+        manufacturer="Eneco",
+        name=f"Eneco charge card {card_tail(card)}",
+        configuration_url=CARDS_URL,
+    )
 
 
 def card_tail(card: str) -> str:
@@ -194,13 +235,7 @@ class CardSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
         self.entity_description = description
         self._card = card
         self._attr_unique_id = f"{card}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{CARD_PREFIX}{card}")},
-            entry_type=DeviceEntryType.SERVICE,
-            manufacturer="Eneco",
-            name=f"Eneco charge card {card_tail(card)}",
-            configuration_url=CARDS_URL,
-        )
+        self._attr_device_info = card_device(card)
 
     @property
     def _session(self) -> ChargeSession | None:
@@ -242,6 +277,46 @@ class CardSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
         }
 
 
+class CardMonthSensor(CoordinatorEntity[ChargingCoordinator], SensorEntity):
+    """What a card charged since the month began, at one kind of place."""
+
+    _attr_has_entity_name = True
+    entity_description: MonthSensorDescription
+
+    def __init__(
+        self,
+        coordinator: ChargingCoordinator,
+        card: str,
+        description: MonthSensorDescription,
+    ) -> None:
+        """Bind the sensor to one card."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._card = card
+        self._attr_unique_id = f"{card}_{description.key}"
+        self._attr_device_info = card_device(card)
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return whether the last read still listed the card."""
+        return super().available and self._card in self.coordinator.data.month
+
+    @property
+    @override
+    def native_value(self) -> float:
+        """Return the kWh charged since the month began."""
+        return float(
+            self.entity_description.value_fn(self.coordinator.data.month[self._card])
+        )
+
+    @property
+    @override
+    def last_reset(self) -> datetime:
+        """Return when the month began."""
+        return self.coordinator.data.month_start
+
+
 @callback
 def charging_sensors(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: ChargingCoordinator
@@ -272,6 +347,7 @@ def charging_sensors(
         if any(item and item.config_entry_id != entry.entry_id for item in taken):
             continue
         entities += [CardSensor(coordinator, card, d) for d in CARD_SENSORS]
+        entities += [CardMonthSensor(coordinator, card, d) for d in MONTH_SENSORS]
     return entities
 
 

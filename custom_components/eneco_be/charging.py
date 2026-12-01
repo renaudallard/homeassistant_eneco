@@ -31,6 +31,7 @@ it, at home or anywhere else.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 import logging
 from typing import Final, override
 
@@ -70,6 +71,45 @@ BUSY: Final = frozenset(
 
 
 @dataclass(frozen=True, slots=True)
+class MonthTotals:
+    """What a card charged since the month began, in kWh, by where."""
+
+    home: Decimal
+    public: Decimal
+    fast: Decimal
+    # What the portal counts for the charges at home, and how many they are.
+    home_amount: Decimal
+    home_charges: int
+
+
+def _month(
+    listed: list[ChargeSession], home: set[str], month_start: datetime
+) -> MonthTotals:
+    """Return what the charges begun this month add up to.
+
+    At home is at the station's own charge points; elsewhere, a charge on
+    direct current is a fast one. The sums match the portal's own, which it
+    gives rounded to the kWh.
+    """
+    zero = Decimal(0)
+    at_home, public, fast, amount, charges = zero, zero, zero, zero, 0
+    for session in listed:
+        started = dt_util.parse_datetime(session.started)
+        if started is None or started < month_start:
+            continue
+        energy = session.energy or zero
+        if session.evse_uid in home:
+            at_home += energy
+            amount += session.cost or zero
+            charges += 1
+        elif session.fast:
+            fast += energy
+        else:
+            public += energy
+    return MonthTotals(at_home, public, fast, amount, charges)
+
+
+@dataclass(frozen=True, slots=True)
 class ChargingData:
     """The charge points of the station, and the last charge of each card."""
 
@@ -77,6 +117,9 @@ class ChargingData:
     sessions: dict[str, ChargeSession | None]
     # By card, whether it is a company card.
     company: dict[str, bool]
+    # By card, what it charged since the month began, and when that was.
+    month: dict[str, MonthTotals]
+    month_start: datetime
     # By card, the charges of the last weeks, to put on the map. Empty unless
     # that was asked for.
     charges: dict[str, tuple[ChargeSession, ...]]
@@ -135,19 +178,25 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
         # and nothing to make sensors of.
         self.read = False
 
-    def _since(self, card: str, now: datetime, until: datetime) -> datetime:
+    def _since(
+        self, card: str, now: datetime, until: datetime, month_start: datetime
+    ) -> datetime:
         """Return from when to ask for the charges of a card, up to ``until``.
 
-        From its last charge on once it has one. That can be over a year
-        ago: the search then covers what the portal allows, and finding
-        nothing newer leaves the charge known standing.
+        From its last charge on once it has one, and from the start of the
+        month at the latest, whose charges are added up. A last charge can
+        be over a year ago: the search then covers what the portal allows,
+        and finding nothing newer leaves the charge known standing.
         """
         furthest = until - MAX_WINDOW
+        month = month_start - MARGIN
         known = self._last.get(card)
         started = dt_util.parse_datetime(known.started) if known else None
         if started is None:
-            return now - LATER_LOOK if card in self._looked_far else furthest
-        since = dt_util.as_local(started) - MARGIN
+            if card not in self._looked_far:
+                return furthest
+            return min(now - LATER_LOOK, month)
+        since = min(dt_util.as_local(started) - MARGIN, month)
         if self.mapped:
             # The map shows weeks of charges, not only the last one.
             since = min(since, now - MAP_WINDOW - MARGIN)
@@ -166,12 +215,18 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
             now = dt_util.now()
             sessions: dict[str, ChargeSession | None] = {}
             charges: dict[str, tuple[ChargeSession, ...]] = {}
+            month: dict[str, MonthTotals] = {}
+            home = {evse.uid for evse in station.evses}
+            month_start = dt_util.start_of_local_day(now.replace(day=1))
             until = now + MARGIN
             for card in cards:
                 listed = await self.client.async_get_sessions(
-                    card.identifier, self._since(card.identifier, now, until), until
+                    card.identifier,
+                    self._since(card.identifier, now, until, month_start),
+                    until,
                 )
                 found = listed[-1] if listed else None
+                month[card.identifier] = _month(listed, home, month_start)
                 if self.mapped:
                     charges[card.identifier] = _for_the_map(listed, now)
                 self._looked_far.add(card.identifier)
@@ -194,7 +249,9 @@ class ChargingCoordinator(DataUpdateCoordinator[ChargingData]):
             raise UpdateFailed(str(err)) from err
         self.read = True
         company = {card.identifier: card.company for card in cards}
-        return ChargingData(station.evses, sessions, company, charges, ended)
+        return ChargingData(
+            station.evses, sessions, company, month, month_start, charges, ended
+        )
 
     async def _async_ended(self, evse: Evse, until: datetime) -> str | None:
         """Return when the charge a busy status stands for ended, if it has.

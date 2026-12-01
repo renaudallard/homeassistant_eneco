@@ -359,6 +359,15 @@
       },
       "last_charge_cost": {
         "name": "Last charge cost"
+      },
+      "home_this_month": {
+        "name": "Charged at home this month"
+      },
+      "public_this_month": {
+        "name": "Charged at public chargers this month"
+      },
+      "fast_this_month": {
+        "name": "Fast charged this month"
       }
     },
     "time": {

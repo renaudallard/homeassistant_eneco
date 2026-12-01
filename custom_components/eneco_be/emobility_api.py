@@ -126,6 +126,8 @@ class ChargeSession:
     # Where it was made, for the map only: no sensor shows it.
     latitude: float | None = None
     longitude: float | None = None
+    # Whether it was made on direct current, at a fast charger.
+    fast: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +214,7 @@ def _session(row: dict[str, Any]) -> ChargeSession:
         # Both or neither: half a place is none.
         latitude=latitude if longitude is not None else None,
         longitude=longitude if latitude is not None else None,
+        fast=str(row.get("connector_power_type") or "").lower().startswith("dc"),
     )
 
 

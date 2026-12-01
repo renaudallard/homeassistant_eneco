@@ -601,9 +601,16 @@ charge card of the login, at home or anywhere else:
 | `sensor.eneco_charge_card_*_last_charge` | When the card's last charge began, with `ended`, `price_per_kwh`, the `place` and `city`, `at_home`, whether it was at your own charge station, and `company_card`, whether an employer stands behind the card |
 | `sensor.eneco_charge_card_*_last_charge_energy` | What that charge took, in kWh |
 | `sensor.eneco_charge_card_*_last_charge_cost` | What the portal counts for it, in EUR: its cost at a public charger, what is reimbursed at home |
+| `sensor.eneco_charge_card_*_charged_at_home_this_month` | The kWh the card charged at your own charge station since the 1st |
+| `sensor.eneco_charge_card_*_charged_at_public_chargers_this_month` | The kWh it charged elsewhere on alternating current since the 1st |
+| `sensor.eneco_charge_card_*_fast_charged_this_month` | The kWh it charged elsewhere on direct current, at fast chargers, since the 1st |
 
 Each card is a device of its own, named by the last characters of its number.
-A company card is told from a private one by the employer the portal lists
+The three monthly sums start again on the 1st, local time, and are totals
+with their last reset, so they can be charted and used in statistics; a
+charge listed late is added to the month it began in while that month runs.
+They come to the same as the portal's own monthly figures, which it rounds to
+the kWh. A company card is told from a private one by the employer the portal lists
 for it, whose name is not kept; the charges themselves do not tell them
 apart, as a charge at home carries an amount at the reimbursement rate
 whichever card made it.

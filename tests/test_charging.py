@@ -68,6 +68,7 @@ def charge(
     evse: str = EVSE,
     place: str = "Home",
     city: str = "Braine",
+    power: str = "ac_3phase",
 ) -> dict[str, Any]:
     """Return a charge the way the portal lists it for a card."""
     return {
@@ -78,7 +79,7 @@ def charge(
         "start_date_time": started,
         "stop_date_time": stopped,
         "customer_total": cost,
-        "connector_power_type": "ac_3phase",
+        "connector_power_type": power,
         "cost_per_kwh": cost / energy,
         "location": {
             "name": place,
@@ -343,7 +344,8 @@ async def test_how_far_back_the_charges_are_asked_for(
     }
     # 21 August 2026, 21:00 in Brussels; the charge began the 20th at 17:48.
     # The first look ends the 22nd at 21:00 and reaches 360 days back.
-    assert asked[CARD] == ["2025-08-27T21:00:00", "2026-08-19T17:48:56"]
+    # Then from before the month began, whose charges are added up.
+    assert asked[CARD] == ["2025-08-27T21:00:00", "2026-07-31T00:00:00"]
     assert asked[SPARE] == ["2025-08-27T21:00:00", "2026-07-21T21:10:00"]
     assert {s["endDate"] for s in portal.searches} == {
         "2026-08-22T21:00:00",
@@ -654,3 +656,65 @@ async def test_a_charge_with_no_place_to_put_it_is_left_off_the_map(
 
     assert on_the_map(hass) == []
     assert state_of(hass, ENERGY).state == "18.5"
+
+
+def month_of(hass: HomeAssistant, tail: str) -> dict[str, str]:
+    """Return what a card charged this month, by where."""
+    return {
+        where: state_of(
+            hass, f"sensor.eneco_charge_card_{tail}_{name}_this_month"
+        ).state
+        for where, name in (
+            ("home", "charged_at_home"),
+            ("public", "charged_at_public_chargers"),
+            ("fast", "fast_charged"),
+        )
+    }
+
+
+async def test_what_a_card_charged_this_month_by_where(
+    hass: HomeAssistant, portal: Portal, freezer: FrozenDateTimeFactory
+) -> None:
+    """At home, at public chargers and at fast ones, since the 1st in Brussels."""
+    portal.cards = {
+        CARD: [
+            # July still: 30 July at home, and the 31st until the evening.
+            charge("2026-07-30T08:00:00Z", "2026-07-30T09:00:00Z", 10.0, 4.4),
+            charge("2026-07-31T21:59:00Z", "2026-07-31T22:30:00Z", 3.0, 1.32),
+            # 1 August, half past midnight in Brussels.
+            charge("2026-07-31T22:30:00Z", "2026-07-31T23:30:00Z", 5.5, 2.42),
+            charge(
+                "2026-08-05T10:00:00Z",
+                "2026-08-05T10:25:00Z",
+                30.0,
+                19.5,
+                evse="BE-FST-E1-1",
+                place="Fast A4",
+                city="Arlon",
+                power="dc",
+            ),
+            AWAY,
+            HOME,
+        ],
+        SPARE: [],
+    }
+    set_price(hass)
+    await setup(hass, reading())
+
+    assert month_of(hass, "6789") == {
+        "home": "29.769",
+        "public": "18.5",
+        "fast": "30.0",
+    }
+    assert month_of(hass, "3210") == {"home": "0.0", "public": "0.0", "fast": "0.0"}
+    home = state_of(hass, "sensor.eneco_charge_card_6789_charged_at_home_this_month")
+    assert home.attributes["state_class"] == "total"
+    assert home.attributes["last_reset"] == "2026-08-01T00:00:00+02:00"
+
+    # September: nothing charged yet, and a new start.
+    freezer.move_to("2026-09-02T12:00:00+00:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert month_of(hass, "6789") == {"home": "0.0", "public": "0.0", "fast": "0.0"}
+    home = state_of(hass, "sensor.eneco_charge_card_6789_charged_at_home_this_month")
+    assert home.attributes["last_reset"] == "2026-09-01T00:00:00+02:00"
