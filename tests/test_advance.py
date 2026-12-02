@@ -687,6 +687,57 @@ async def test_nothing_is_set_when_part_of_the_portal_cannot_be_read_again(
     ]
 
 
+@pytest.mark.parametrize(
+    ("method", "answer"),
+    [
+        # The address does not list the meter, so its profile is not asked.
+        ("async_get_delivery_points", []),
+        # The consumption page answers with no month.
+        ("async_get_monthly_volumes", {}),
+    ],
+)
+async def test_nothing_is_set_from_days_counted_the_same(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    method: str,
+    answer: Any,
+) -> None:
+    """Without the profile the winter left weighed as any other days.
+
+    The press set 128.95 where the profile asks for 237.94.
+    """
+    freezer.move_to(TODAY)
+    portal(
+        aioclient_mock,
+        [contract(EAN, "Electricity", 56.51, 1663.29)],
+        {"currentAmount": 56.51},
+        word="Électricité",
+    )
+    aioclient_mock.post(ADVANCES, status=HTTPStatus.NO_CONTENT)
+    entry = bills_entry(hass, **{CONF_READ_BILLS: True, CONF_ADJUST_ADVANCE: True})
+    await setup(hass, entry)
+    bills = entry.runtime_data.bills
+    assert bills is not None
+    assert state_of(hass, METER).attributes["volume_basis"] == "profile"
+
+    with (
+        patch.object(bills.client, method, return_value=answer),
+        pytest.raises(HomeAssistantError, match="misses a month"),
+    ):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": APPLY}, blocking=True
+        )
+    assert not [
+        call
+        for call in aioclient_mock.mock_calls
+        if call[0].lower() == "post" and str(call[1]) == ADVANCES
+    ]
+    meter = state_of(hass, METER)
+    assert meter.attributes["volume_basis"] == "days"
+    assert meter.state != "unknown"
+
+
 async def test_a_change_half_made_says_so(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,

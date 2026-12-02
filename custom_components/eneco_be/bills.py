@@ -782,6 +782,12 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             error = unsettled
         else:
             needed = catch_up(result["period_cost"] - settled, paid, left)
+        if error is None and result["volume_basis"] == "days":
+            # Days counted the same can put half of a winter's share on the
+            # months left: shown, but nothing is proposed from it.
+            error = (
+                "the consumption profile misses a month, so each day counts the same"
+            )
         difference = None
         if advance_now is not None and needed is not None:
             difference = round(needed - advance_now, 2)

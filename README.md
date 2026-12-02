@@ -427,7 +427,7 @@ attributes say what is behind it:
 | `settled_by_bills` | What intermediary bills within the period, on a product change, already asked for, negative for a refund; taken off what is still owed. Unknown when one is for both energies or gives no amount, or when one falls in the period of two meters of one energy, and the state is then unknown until one advance or none is left |
 | `measured_until`, `measured_offtake_kwh`, `measured_injection_kwh` | The last day the meter readings cover, and what they show since the bill |
 | `offtake_kwh`, `injection_kwh`, `net_kwh` | The whole period's volumes, measured and projected |
-| `volume_basis` | `profile`, `days` when the portal's profile was missing and each day counted the same, or `measured` once the period is over and the readings cover all of it |
+| `volume_basis` | `profile`, `days` when the portal's profile was missing and each day counted the same (`last_error` then says so, and nothing is proposed from it), or `measured` once the period is over and the readings cover all of it |
 | `energy_price` | `price_integration` or `last_bill` |
 | `advance_split` | `invoice` when each advance's share was read off its PDF, `estimated` when some were split on today's advances, `incomplete` when they could not be, and the state is then unknown until one advance or none is left. At an address with two meters of one energy no advance invoice is split, since none names its meter, so `incomplete` once one is invoiced |
 
@@ -488,8 +488,9 @@ those.
 
 Pressing the button reads everything again first, and sends nothing if the
 invoices, the advances page, or a meter's readings or consumption profile
-cannot be read again: nothing is proposed from what was left standing from an
-earlier day, and the proposed advance sensor gives the reason in
+cannot be read again, or if the profile misses a month the projection needs:
+nothing is proposed from what was left standing from an earlier day, or from
+days all counted the same, and the proposed advance sensor gives the reason in
 `last_error`. An advance invoice whose PDF does not download is split on
 today's advances instead, which `advance_split` shows as `estimated`, or left
 unsplit, and nothing proposed, when those give no share. Then it sets on My
