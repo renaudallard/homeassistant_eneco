@@ -95,6 +95,16 @@ def main() -> int:
             re.MULTILINE | re.DOTALL,
         )
     )
+    # An error on the whole form can come from a helper returning one reason
+    # or another, and belongs to every flow calling it.
+    base_helpers = {
+        name: set(re.findall(r'"([a-z_]+)"', returned))
+        for name, returned in re.findall(
+            r"^def (_[a-z_]+_error)\(.*?\n    return (.*?)$",
+            code + options,
+            re.MULTILINE | re.DOTALL,
+        )
+    }
 
     for name, code, section in flows:
         steps = set(re.findall(r'step_id="([a-z_]+)"', code))
@@ -112,9 +122,18 @@ def main() -> int:
             f"{name}: abort reason {r} has no strings entry"
             for r in sorted(aborts - set(section.get("abort", {})))
         ]
-        errors = set(re.findall(r'errors\["base"\] = "([a-z_]+)"', code)) | {
-            reason for helper, reason in helpers.items() if f"{helper}(" in code
-        }
+        # Set on the form, first in a conditional, or handed over as a dict.
+        errors = (
+            set(re.findall(r'errors\["base"\] = \(?\s*"([a-z_]+)"', code))
+            | set(re.findall(r'"base": "([a-z_]+)"', code))
+            | {reason for helper, reason in helpers.items() if f"{helper}(" in code}
+            | {
+                reason
+                for helper, reasons in base_helpers.items()
+                if f"{helper}(" in code
+                for reason in reasons
+            }
+        )
         problems += [
             f"{name}: error {e} has no strings entry"
             for e in sorted(errors - set(section.get("error", {})))
