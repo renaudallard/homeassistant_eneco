@@ -865,6 +865,21 @@ async def test_intermediary_bills_alone_show_nothing(
     assert disagrees.attributes["last_error"] == "no year billed yet"
 
 
+async def test_no_yearly_bill_yet_says_so(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Advances alone, as for a new customer: the sensor said nothing of why."""
+    mock_invoices(
+        aioclient_mock,
+        [invoice("FA1", "AdvanceInvoice", "2026-07-30", "Electricity", 100.0)],
+    )
+    await setup(hass, bills_entry(hass, **{CONF_READ_BILLS: True}))
+
+    bill = state_of(hass, LAST_BILL)
+    assert bill.state == STATE_UNKNOWN
+    assert bill.attributes["last_error"] == "no yearly bill yet"
+
+
 async def test_monthly_bills_make_a_year_of_twelve(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:

@@ -549,6 +549,8 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 run = []
             if not run and waiting:
                 error = error or "no yearly bill closes the intermediary ones yet"
+            elif not run:
+                error = error or "no yearly bill yet"
         if missing is not None and run:
             error = error or not_read(
                 missing[0], f"{missing[1]}, so it may be another meter's"
