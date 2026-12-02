@@ -552,6 +552,26 @@ async def test_a_bill_moved_off_the_website_is_not_fetched(
     assert "moved off the Eneco website" in bill.attributes["last_error"]
 
 
+async def test_a_bill_moved_somewhere_unreadable_is_that_bill_alone(
+    hass: HomeAssistant, portal: AiohttpClientMocker
+) -> None:
+    """A redirect yarl cannot read failed every meter's bills each day."""
+    portal.get(
+        document("CN2"),
+        status=HTTPStatus.PERMANENT_REDIRECT,
+        headers={"Location": "http://[oops/"},
+    )
+    mock_bill(portal, "CN1", ELECTRICITY)
+    entry = bills_entry(hass, **{CONF_READ_BILLS: True})
+    await setup(hass, entry)
+
+    assert entry.runtime_data.bills is not None
+    assert entry.runtime_data.bills.last_update_success
+    bill = state_of(hass, LAST_BILL)
+    assert bill.state == "1139.28"
+    assert "moved somewhere unreadable" in bill.attributes["last_error"]
+
+
 async def test_a_lapsed_session_is_signed_in_again_for_a_bill(
     hass: HomeAssistant, portal: AiohttpClientMocker
 ) -> None:

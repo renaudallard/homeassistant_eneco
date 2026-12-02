@@ -845,8 +845,14 @@ class EnecoClient:
                     url, timeout=REQUEST_TIMEOUT, allow_redirects=False
                 ) as response:
                     if response.status in _REDIRECTS:
-                        location = URL(response.headers.get("Location", ""))
-                        url = str(response.url.join(location))
+                        try:
+                            location = URL(response.headers.get("Location", ""))
+                            url = str(response.url.join(location))
+                        except ValueError:
+                            # yarl refuses a host or a port it cannot read.
+                            raise EnecoError(
+                                "the bill moved somewhere unreadable"
+                            ) from None
                         if not url.startswith(f"{WEB_HOST}/"):
                             raise EnecoError("the bill moved off the Eneco website")
                         continue
