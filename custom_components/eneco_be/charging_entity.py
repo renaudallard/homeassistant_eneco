@@ -411,21 +411,32 @@ def charging_sensors(
 def async_prune_charging(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: ChargingCoordinator | None
 ) -> None:
-    """Take away what is no longer read: everything, or the cards that are gone.
+    """Take away what is no longer read: everything, or what the read lacks.
 
-    With no coordinator the reading is switched off, and the status goes too.
-    Nothing is taken away on a read that failed: it says nothing of the cards.
+    With no coordinator the reading is switched off, and the station's own
+    sensors go too; otherwise those of a charge point no longer listed, and
+    the month's sum once no card is a company's. Nothing is taken away on a
+    read that failed: it says nothing of the cards.
     """
     if coordinator is not None and not coordinator.read:
         return
-    cards = set(coordinator.data.sessions) if coordinator is not None else set()
-    if coordinator is None:
-        registry = er.async_get(hass)
-        for item in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if item.domain == "sensor" and item.unique_id.endswith(
-                (f"_{STATUS}", f"_{DUE}")
-            ):
-                registry.async_remove(item.entity_id)
+    cards: set[str] = set()
+    wanted: set[str] = set()
+    if coordinator is not None:
+        data = coordinator.data
+        cards = set(data.sessions)
+        station = coordinator.station_id
+        wanted = {f"{station}_{evse.uid}_{STATUS}" for evse in data.evses}
+        if any(data.company.values()):
+            wanted.add(f"{station}_{DUE}")
+    registry = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            item.domain == "sensor"
+            and item.unique_id.endswith((f"_{STATUS}", f"_{DUE}"))
+            and item.unique_id not in wanted
+        ):
+            registry.async_remove(item.entity_id)
     # A card's sensors go with its device.
     devices = dr.async_get(hass)
     for device in dr.async_entries_for_config_entry(devices, entry.entry_id):

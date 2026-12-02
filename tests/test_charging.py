@@ -488,6 +488,29 @@ async def test_a_card_that_is_gone_takes_its_sensors_along(
     assert state_of(hass, ENERGY).state == "24.269"
 
 
+async def test_a_charge_point_no_longer_listed_takes_its_status_along(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """A replaced charge point left its status unavailable for good."""
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+    registry = er.async_get(hass)
+    old = registry.async_get(STATUS)
+    assert old is not None
+
+    portal.evses = [{**portal.evses[0], "uid": f"{EVSE}0"}]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get_entity_id("sensor", DOMAIN, old.unique_id) is None
+    # The new one takes the name the old one left.
+    new = registry.async_get(STATUS)
+    assert new is not None
+    assert new.unique_id == old.unique_id.replace(EVSE, f"{EVSE}0")
+    assert state_of(hass, STATUS).state == "charging"
+
+
 async def test_a_card_another_entry_reads_is_left_to_it(
     hass: HomeAssistant, portal: Portal
 ) -> None:
@@ -766,6 +789,24 @@ async def test_the_reimbursement_of_the_month_counts_company_cards_only(
     assert due.attributes["cards"] == ["6789"]
     assert due.attributes["last_reset"] == "2026-08-01T00:00:00+02:00"
     assert due.attributes["unit_of_measurement"] == "EUR"
+
+
+async def test_the_month_goes_at_the_next_setup_once_no_card_is_a_company_s(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """With no company card left, its sum stayed unavailable for good."""
+    portal.cards = {CARD: [HOME]}
+    portal.company_cards = {CARD}
+    set_price(hass)
+    entry = reading()
+    await setup(hass, entry)
+    assert state_of(hass, DUE).state == "10.68"
+
+    portal.company_cards = set()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert er.async_get(hass).async_get(DUE) is None
 
 
 async def test_no_reimbursement_of_the_month_without_a_company_card(

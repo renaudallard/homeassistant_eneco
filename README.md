@@ -636,7 +636,8 @@ name and the city of the place only, never the street or the coordinates
 (unless you ask for [the map](#charges-on-the-map)), and the diagnostics
 name no card and no place. A card the login gains gets
 its sensors at the next read; one it loses goes when the entry is next
-loaded. While the portal cannot be read these sensors are unavailable,
+loaded, and so do the status of a charge point the station no longer lists
+and *Reimbursement this month* once no card is a company's. While the portal cannot be read these sensors are unavailable,
 rather than showing a status that may be old, and the reimbursement is
 followed all the same.
 
