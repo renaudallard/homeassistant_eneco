@@ -348,12 +348,19 @@ async def okta_session_token(
         },
     }
     try:
+        # Not followed: a 307 or 308 would post the password again to
+        # whatever host it names.
         async with session.post(
             f"{host}/api/v1/authn",
             json=body,
             headers={"Accept": "application/json"},
+            allow_redirects=False,
             timeout=REQUEST_TIMEOUT,
         ) as response:
+            if 300 <= response.status < 400:
+                raise EnecoConnectionError(
+                    f"Okta moved the sign in elsewhere (HTTP {response.status})"
+                )
             payload = await response.json(content_type=None)
             if response.status in (
                 HTTPStatus.UNAUTHORIZED,

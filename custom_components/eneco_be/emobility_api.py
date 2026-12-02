@@ -396,10 +396,13 @@ class EmobilityClient:
         }
         try:
             self._check_session()
+            # Not followed: a 307 or 308 would hand the code and its verifier
+            # to whatever host it names.
             async with self._session.post(
                 f"{ISSUER}/v1/token",
                 data=form,
                 headers={"Accept": "application/json"},
+                allow_redirects=False,
                 timeout=REQUEST_TIMEOUT,
             ) as response:
                 status = response.status
