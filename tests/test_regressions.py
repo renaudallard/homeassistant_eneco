@@ -1288,6 +1288,50 @@ async def test_a_submission_in_flight_does_not_outlive_the_entry(
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
+async def test_a_submission_in_flight_raises_no_card_once_disabled(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Disabling the entry takes its cards down, and they stay down.
+
+    A disabled entry is still configured, so a submission finishing after
+    the disable raised the card again, with nothing to clear it until the
+    entry came back. The failure is kept: enabling brings the card back.
+    """
+    aioclient_mock.post(
+        f"{API}/accounts/{ACCOUNT}/meter-readings",
+        status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        json={},
+    )
+    mock_login(
+        aioclient_mock,
+        accounts=[{"crmAccountNumber": ACCOUNT, "alias": "Home", "role": "owner"}],
+    )
+    mock_discovery(aioclient_mock)
+
+    set_sources(hass)
+    await setup_entry(hass, config_entry)
+    coordinator = coordinator_of(config_entry)
+    coordinator.data.failures = REPAIR_AFTER_FAILURES - 1
+    issue_id = f"submission_failed_{config_entry.entry_id}_{METER_ID}"
+
+    await hass.config_entries.async_set_disabled_by(
+        config_entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+    await coordinator._async_update_data()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+    await hass.config_entries.async_set_disabled_by(config_entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+
+
 async def test_a_start_behind_the_trigger_keeps_the_success(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,

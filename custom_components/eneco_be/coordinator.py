@@ -473,9 +473,11 @@ class EnecoCoordinator(DataUpdateCoordinator[EnecoState]):
             # cancelling, and one call can take three quarters of a minute, so
             # this can still be running once the entry or the meter is gone.
             # Writing then would put back the state and the repair that
-            # removing it took away.
+            # removing it took away. A disabled entry keeps its state, and
+            # its card comes back from it when the entry is enabled again.
             if self._is_current:
-                self._async_review_repair(state)
+                if self.config_entry.disabled_by is None:
+                    self._async_review_repair(state)
                 await self._store.async_save(self.subentry_id, state.as_dict())
         return state
 
