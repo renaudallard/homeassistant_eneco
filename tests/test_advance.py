@@ -688,12 +688,12 @@ async def test_nothing_is_set_when_part_of_the_portal_cannot_be_read_again(
 
 
 @pytest.mark.parametrize(
-    ("method", "answer"),
+    ("method", "answer", "why"),
     [
         # The address does not list the meter, so its profile is not asked.
-        ("async_get_delivery_points", []),
+        ("async_get_delivery_points", [], "the address no longer lists the meter"),
         # The consumption page answers with no month.
-        ("async_get_monthly_volumes", {}),
+        ("async_get_monthly_volumes", {}, "the consumption profile misses a month"),
     ],
 )
 async def test_nothing_is_set_from_days_counted_the_same(
@@ -702,6 +702,7 @@ async def test_nothing_is_set_from_days_counted_the_same(
     freezer: FrozenDateTimeFactory,
     method: str,
     answer: Any,
+    why: str,
 ) -> None:
     """Without the profile the winter left weighed as any other days.
 
@@ -723,7 +724,7 @@ async def test_nothing_is_set_from_days_counted_the_same(
 
     with (
         patch.object(bills.client, method, return_value=answer),
-        pytest.raises(HomeAssistantError, match="misses a month"),
+        pytest.raises(HomeAssistantError, match=f"{why}, so each day counts the same"),
     ):
         await hass.services.async_call(
             "button", "press", {"entity_id": APPLY}, blocking=True

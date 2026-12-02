@@ -785,9 +785,14 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         if error is None and result["volume_basis"] == "days":
             # Days counted the same can put half of a winter's share on the
             # months left: shown, but nothing is proposed from it.
-            error = (
-                "the consumption profile misses a month, so each day counts the same"
+            why = (
+                "the address no longer lists the meter"
+                if point is None
+                else "the meter has no number to ask its profile with"
+                if not point.meter_number
+                else "the consumption profile misses a month"
             )
+            error = f"{why}, so each day counts the same"
         difference = None
         if advance_now is not None and needed is not None:
             difference = round(needed - advance_now, 2)
