@@ -750,13 +750,16 @@ async def async_setup_emobility(
         coordinator.async_look()
 
     entry.async_on_unload(async_at_started(hass, _started))
+    credentials, options = dict(entry.data), dict(entry.options)
+
+    async def _async_reload(hass: HomeAssistant, changed: ConfigEntry) -> None:
+        # Only for new credentials or options: a new name is no reason to
+        # sign in again and read every charge anew.
+        if dict(changed.data) != credentials or dict(changed.options) != options:
+            hass.config_entries.async_schedule_reload(changed.entry_id)
+
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
-
-
-async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload for new credentials or options."""
-    hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 @callback

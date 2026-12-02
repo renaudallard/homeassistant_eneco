@@ -1193,6 +1193,23 @@ async def test_options_change_what_is_followed(
     assert entry.runtime_data.automatic is False
 
 
+async def test_a_rename_does_not_reload_the_charge_station(
+    hass: HomeAssistant, portal: Portal
+) -> None:
+    """A new name is no new credential or option, and signs in to nothing."""
+    set_price(hass)
+    entry = emobility_entry()
+    await setup(hass, entry)
+    before = portal.sign_ins
+    coordinator = entry.runtime_data
+
+    hass.config_entries.async_update_entry(entry, title="Garage")
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data is coordinator
+    assert portal.sign_ins == before
+
+
 async def test_an_emobility_login_takes_no_meters_in_migration(
     hass: HomeAssistant,
     mock_portal: AiohttpClientMocker,
