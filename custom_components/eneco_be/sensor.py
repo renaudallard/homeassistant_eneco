@@ -579,8 +579,11 @@ class AddressAdvanceSensor(AddressSensor):
             else round(sum(float(a) for a in after if a is not None), 2),
             "portal_min": portal.get("portal_min"),
             "portal_max": portal.get("portal_max"),
-            "electricity": self._energy(meters, "electricity"),
-            "gas": self._energy(meters, "gas"),
+            # Not a share of some of the meters, given as the energy's.
+            "electricity": None
+            if error is not None
+            else self._energy(meters, "electricity"),
+            "gas": None if error is not None else self._energy(meters, "gas"),
             "expected_regularisation": None
             if error is not None or None in expected
             else round(sum(float(e) for e in expected if e is not None), 2),

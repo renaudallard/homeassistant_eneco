@@ -917,6 +917,21 @@ def test_two_meters_of_one_energy_both_count_at_the_address() -> None:
     assert attributes["expected_regularisation"] == 20.0
 
 
+def test_an_energy_is_not_given_the_amount_of_some_of_its_meters() -> None:
+    """With one meter's amount missing, the other's passed for the energy's."""
+    sensor = address_sensor(
+        {
+            EAN: {"monthly_advance": 50.0, "after_reading": 50.0, "error": None},
+            OTHER_EAN: {"monthly_advance": None, "error": "no reading"},
+        },
+        {},
+    )
+    attributes = sensor.extra_state_attributes
+    assert sensor.native_value is None
+    assert attributes["electricity"] is None
+    assert attributes["last_error"] == "no reading"
+
+
 @pytest.mark.parametrize(
     ("provision_error", "portal_error"),
     [
