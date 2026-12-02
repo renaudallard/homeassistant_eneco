@@ -30,11 +30,14 @@ charge and gone once it is too old. They are in no registry, so none is left
 behind.
 """
 
+from base64 import b64encode
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast, override
+from xml.sax.saxutils import escape
 
 from homeassistant.components.geo_location import GeolocationEvent
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfLength
+from homeassistant.const import ATTR_ENTITY_PICTURE, UnitOfLength
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util, location as location_util
@@ -43,6 +46,10 @@ from .charging_entity import card_tail
 from .const import DOMAIN
 from .emobility_api import ChargeSession
 from .reimbursement import EmobilityConfigEntry
+
+# The fill of a marker: a company card's charges, then a private card's.
+COMPANY_COLOUR = "#0f6d3a"
+PRIVATE_COLOUR = "#b35c00"
 
 
 async def async_setup_entry(
@@ -89,6 +96,31 @@ async def async_setup_entry(
     entry.async_on_unload(charging.async_add_listener(_sync))
 
 
+def marker(day: str | None, card: str, energy: Decimal | None, *, company: bool) -> str:
+    """Return the picture of a marker: the day, the card and the kWh charged.
+
+    The map labels a point without a picture with the first letter of its
+    first three words, 531 for 536O 30/11/2026 18:48, which tells nothing.
+    """
+    kwh = ""
+    # Only what a car takes, and fits: the portal's figures have no bound.
+    if energy is not None and 0 <= energy < Decimal("999.5"):
+        kwh = f"{int(energy.quantize(Decimal(1), ROUND_HALF_UP))} kWh"
+    fill = COMPANY_COLOUR if company else PRIVATE_COLOUR
+    text = '<text x="24" y="{}" font-size="{}"{}>{}</text>'
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"'
+        ' viewBox="0 0 48 48" font-family="sans-serif" fill="#fff"'
+        ' text-anchor="middle">'
+        f'<circle cx="24" cy="24" r="24" fill="{fill}"/>'
+        + text.format(18, 11, ' font-weight="bold"', escape(day or ""))
+        + text.format(29, 9, "", escape(card))
+        + text.format(39, 9, "", kwh)
+        + "</svg>"
+    )
+    return "data:image/svg+xml;base64," + b64encode(svg.encode()).decode("ascii")
+
+
 class ChargeLocation(GeolocationEvent):
     """Where one charge was made, with the card that made it."""
 
@@ -96,6 +128,8 @@ class ChargeLocation(GeolocationEvent):
     _attr_source = DOMAIN
     _attr_icon = "mdi:ev-station"
     _attr_unit_of_measurement = UnitOfLength.KILOMETERS
+    # Drawn again from the other attributes, so not worth keeping.
+    _unrecorded_attributes = frozenset({ATTR_ENTITY_PICTURE})
 
     def __init__(
         self,
@@ -117,6 +151,9 @@ class ChargeLocation(GeolocationEvent):
         self._attr_name = f"{card_tail(card)} {when}".rstrip()
         # Short enough to be the label of a marker, which a time is not.
         self._day = f"{began:%d/%m}" if began else None
+        self._attr_entity_picture = marker(
+            self._day, card_tail(card), session.energy, company=bool(company)
+        )
         self._attr_latitude = session.latitude
         self._attr_longitude = session.longitude
         # From home, which is what the state of such an entity is.

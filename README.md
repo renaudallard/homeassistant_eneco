@@ -656,9 +656,15 @@ and when the charge began, such as `6789 12/08/2026 11:10`
 `ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city`, `at_home`
 and `company_card` as attributes, and its distance from home in km as its state.
 
-Home Assistant's own *Map* dashboard shows them, but labels a marker with the
-first letters of the name, which tell nothing here. To read the card on each
-marker, add a *Map* card with:
+Each marker is drawn with the day and month of the charge, the card and the
+kWh charged, rounded to a whole kWh, such as `12/08`, `6789` and `19 kWh`: in
+green for a company card, in orange for a private one. Home Assistant's own
+*Map* dashboard shows the drawing, with nothing to set up; the name, with the
+card, the date and the time, comes up when a marker is pointed at or opened.
+The drawing is not kept by the recorder.
+
+A *Map* card of your own can show a single attribute on each marker instead,
+which replaces the drawing:
 
 ```yaml
 type: map
@@ -668,9 +674,7 @@ geo_location_sources:
     attribute: card
 ```
 
-With `attribute: day` a marker reads the day and month of the charge instead,
-such as `12/08`. A marker shows one of the two; its name, with the card, the
-date and the time, comes up when it is pointed at or opened.
+With `attribute: day` a marker reads the day and month of the charge instead.
 
 A point comes with the read that first lists its charge and goes once the
 charge is over 30 days old; at most the 50 newest of a card are shown.

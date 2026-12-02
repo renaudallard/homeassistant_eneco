@@ -24,7 +24,9 @@
 
 """Tests for the status of a charge station and the last charge of its cards."""
 
+from base64 import b64decode
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -41,6 +43,11 @@ from custom_components.eneco_be.const import (
     DOMAIN,
 )
 from custom_components.eneco_be.diagnostics import async_get_config_entry_diagnostics
+from custom_components.eneco_be.geo_location import (
+    COMPANY_COLOUR,
+    PRIVATE_COLOUR,
+    marker,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -181,6 +188,12 @@ async def test_a_company_card_is_told_from_a_private_one(
         for state in hass.states.async_all("geo_location")
     }
     assert points == {"6789": True, "3210": False}
+    colours = {
+        state.attributes["card"]: drawn(state.attributes["entity_picture"])
+        for state in hass.states.async_all("geo_location")
+    }
+    assert f'fill="{COMPANY_COLOUR}"' in colours["6789"]
+    assert f'fill="{PRIVATE_COLOUR}"' in colours["3210"]
     # The employer's name is kept nowhere.
     everything = str([state.as_dict() for state in hass.states.async_all()])
     report = await async_get_config_entry_diagnostics(hass, entry)
@@ -576,6 +589,13 @@ async def test_an_entry_from_before_the_option_reads_them(
     assert state_of(hass, ENERGY).state == "24.269"
 
 
+def drawn(picture: str) -> str:
+    """Return the SVG a marker's picture holds."""
+    head = "data:image/svg+xml;base64,"
+    assert picture.startswith(head)
+    return b64decode(picture.removeprefix(head), validate=True).decode()
+
+
 def on_the_map(hass: HomeAssistant) -> list[State]:
     """Return the charges the map shows, oldest first."""
     return sorted(
@@ -601,6 +621,12 @@ async def test_the_charges_are_put_on_the_map(
     # Named for a reader, in local time, and with a day short enough for a marker.
     assert point.name == "6789 12/08/2026 11:10"
     assert point.attributes["day"] == "12/08"
+    # Drawn on the marker, which the map shows instead of the name's initials:
+    # 18.5 kWh rounds up.
+    svg = drawn(point.attributes["entity_picture"])
+    assert ">12/08</text>" in svg
+    assert ">6789</text>" in svg
+    assert ">19 kWh</text>" in svg
     assert point.attributes["source"] == DOMAIN
     assert point.attributes["latitude"] == 50.12346
     assert point.attributes["longitude"] == 4.34568
@@ -613,6 +639,35 @@ async def test_the_charges_are_put_on_the_map(
     # The state of such an entity is how far it is from home.
     assert float(point.state) > 0
     assert point.attributes["unit_of_measurement"] == "km"
+
+
+@pytest.mark.parametrize(
+    ("energy", "line"),
+    [
+        (Decimal("24.269"), ">24 kWh<"),
+        (Decimal("0.4"), ">0 kWh<"),
+        (Decimal("-0"), ">0 kWh<"),
+        (Decimal("1E+2"), ">100 kWh<"),
+        (Decimal("999.4"), ">999 kWh<"),
+        (Decimal(1000), "></text></svg>"),
+        (Decimal("999.5"), "></text></svg>"),
+        (Decimal("1E+30"), "></text></svg>"),
+        (Decimal(-1), "></text></svg>"),
+        (None, "></text></svg>"),
+    ],
+)
+def test_a_marker_shows_only_the_energy_a_car_takes(
+    energy: Decimal | None, line: str
+) -> None:
+    """The portal's figures have no bound, and the marker room for 7 letters."""
+    assert line in drawn(marker("12/08", "6789", energy, company=False))
+
+
+def test_a_marker_without_a_day_still_shows_the_card() -> None:
+    """A start the portal gave unreadably leaves its line empty."""
+    svg = drawn(marker(None, "6789", Decimal(18), company=True))
+    assert 'font-weight="bold"></text>' in svg
+    assert ">6789</text>" in svg
 
 
 async def test_a_charge_begun_late_is_named_by_the_day_it_was_here(
