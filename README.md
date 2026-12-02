@@ -490,7 +490,9 @@ those.
 
 Pressing the button reads everything again first, and sends nothing if the
 invoices, the advances page, or a meter's readings or consumption profile
-cannot be read again, or if the profile misses a month the projection needs:
+cannot be read again, or if the profile misses a month the projection needs
+or could not be asked for, the address no longer listing the meter or the
+meter having no number:
 nothing is proposed from what was left standing from an earlier day, or from
 days all counted the same, and the proposed advance sensor gives the reason in
 `last_error`. An advance invoice whose PDF does not download is split on
