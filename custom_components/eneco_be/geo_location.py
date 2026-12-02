@@ -34,6 +34,7 @@ from typing import Any, cast, override
 
 from homeassistant.components.geo_location import GeolocationEvent
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util, location as location_util
@@ -94,6 +95,7 @@ class ChargeLocation(GeolocationEvent):
     _attr_should_poll = False
     _attr_source = DOMAIN
     _attr_icon = "mdi:ev-station"
+    _attr_unit_of_measurement = UnitOfLength.KILOMETERS
 
     def __init__(
         self,

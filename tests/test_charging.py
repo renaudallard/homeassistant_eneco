@@ -612,6 +612,7 @@ async def test_the_charges_are_put_on_the_map(
     assert point.attributes["city"] == "Namur"
     # The state of such an entity is how far it is from home.
     assert float(point.state) > 0
+    assert point.attributes["unit_of_measurement"] == "km"
 
 
 async def test_a_charge_begun_late_is_named_by_the_day_it_was_here(

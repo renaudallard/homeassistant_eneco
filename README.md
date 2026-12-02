@@ -652,7 +652,7 @@ days becomes a point on the map: a `geo_location` entity named by the card
 and when the charge began, such as `6789 12/08/2026 11:10`
 (`geo_location.6789_12_08_2026_11_10`), with the `card`, `day`, `started`,
 `ended`, `energy_kwh`, `cost`, `price_per_kwh`, `place`, `city`, `at_home`
-and `company_card` as attributes, and its distance from home as its state.
+and `company_card` as attributes, and its distance from home in km as its state.
 
 Home Assistant's own *Map* dashboard shows them, but labels a marker with the
 first letters of the name, which tell nothing here. To read the card on each
