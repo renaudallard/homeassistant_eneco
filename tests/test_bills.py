@@ -1411,6 +1411,40 @@ async def test_a_card_not_read_keeps_the_last_and_the_bills_go_on(
     assert state_of(hass, LAST_BILL).attributes["last_error"] is None
 
 
+@pytest.mark.parametrize(
+    ("method", "answer", "error"),
+    [
+        ("async_get_tariff_card", None, "the contract names no tariff card"),
+        ("async_get_delivery_points", [], "the address no longer lists the meter"),
+    ],
+)
+async def test_a_card_answered_without_one_keeps_the_last(
+    hass: HomeAssistant,
+    portal: AiohttpClientMocker,
+    method: str,
+    answer: Any,
+    error: str,
+) -> None:
+    """An answer naming no card is a card not read, not a card gone.
+
+    The sensor went unknown with no reason in its last_error.
+    """
+    mock_bill(portal, "CN2", ELECTRICITY)
+    entry = bills_entry(hass, **{CONF_READ_BILLS: True})
+    await setup(hass, entry)
+    assert state_of(hass, TARIFF_CARD).state == "012210"
+    bills = entry.runtime_data.bills
+    assert bills is not None
+
+    with patch.object(bills.client, method, return_value=answer):
+        await bills.async_refresh()
+        await hass.async_block_till_done()
+
+    card = state_of(hass, TARIFF_CARD)
+    assert card.state == "012210"
+    assert card.attributes["last_error"] == error
+
+
 @pytest.mark.parametrize("refused", [True, False])
 async def test_a_refused_sign_in_on_the_bills_asks_for_the_password(
     hass: HomeAssistant, portal: AiohttpClientMocker, refused: bool

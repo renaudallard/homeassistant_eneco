@@ -463,18 +463,7 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         same energy (``shared``), each bill is read first, since only its EAN
         says whose it is.
         """
-        card = None
-        card_error = None
-        if point is not None and point.contract_id:
-            try:
-                card = await self.client.async_get_tariff_card(
-                    account, point.contract_id
-                )
-            except EnecoAuthError:
-                raise
-            except EnecoError as err:
-                # Only its own sensor shows it: the bills go on without.
-                card_error = f"the tariff card was not read: {err}"
+        card, card_error = await self._async_card(account, point)
         # The bills making up the year, newest first.
         run: list[dict[str, Any]] = []
         error = None
@@ -565,11 +554,32 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 missing[0], f"{missing[1]}, so it may be another meter's"
             )
         return {
-            "card": card_state(card) if card is not None else None,
+            "card": card,
             "card_error": card_error,
             "year": year_state(run) if run else None,
             "error": error,
         }
+
+    async def _async_card(
+        self, account: str, point: ServiceDeliveryPoint | None
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Return the tariff card of a meter's contract, or why it was not read.
+
+        Only its own sensor shows why: the bills go on without.
+        """
+        if point is None:
+            return None, "the address no longer lists the meter"
+        if not point.contract_id:
+            return None, "the meter names no contract"
+        try:
+            card = await self.client.async_get_tariff_card(account, point.contract_id)
+        except EnecoAuthError:
+            raise
+        except EnecoError as err:
+            return None, f"the tariff card was not read: {err}"
+        if card is None:
+            return None, "the contract names no tariff card"
+        return card_state(card), None
 
     async def _async_provision(
         self,
