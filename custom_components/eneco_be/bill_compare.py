@@ -138,14 +138,46 @@ def _result(error: str, **found: Any) -> dict[str, Any]:
     } | found
 
 
+# The lists a price entry's bill_cost names what it could not read or price
+# in, each with what it says of them.
+_NOT_COVERED: Final = (
+    ("months_on_stand_in_card", "no card of its own for"),
+    ("months_not_read", "the green energy cost card could not be read for"),
+    ("meters_not_read", "the recorder could not read"),
+)
+
+
+def _not_covered(answer: dict[str, Any]) -> str:
+    """Say why a bill was not read and priced in full.
+
+    The lists the price entry's answer gives are added to the reason, not
+    put in its place: neither integration names every cause in one, and gas
+    lists its stand-in months whatever its meter's history covers.
+    """
+    reasons = [
+        "the meter's history does not cover every day of the bill, "
+        "or not every day could be priced"
+    ]
+    for key, says in _NOT_COVERED:
+        found = answer.get(key)
+        names = (
+            [name for name in found if isinstance(name, str)]
+            if isinstance(found, list)
+            else []
+        )
+        if names:
+            reasons.append(f"{says} {', '.join(names)}")
+    return "; ".join(reasons)
+
+
 async def async_compare(
     hass: HomeAssistant, unique_id: str, year: dict[str, Any]
 ) -> dict[str, Any]:
     """Return what the year is priced at by the entry checking its sensor.
 
-    The difference is only given when the meter's history covers every day
-    of the year: priced over fewer days, the cost would pass for a bill far
-    above what was used.
+    The difference is only given when the price entry answers that it read
+    and priced every day of the year in full (``covered``): priced over fewer
+    days, the cost would pass for a bill far from what was used.
     """
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
     entry = None if entity_id is None else _price_entry(hass, entity_id)
@@ -188,7 +220,7 @@ async def async_compare(
     expected = round(cost, 2)
     if answer.get("covered") is not True:
         return _result(
-            "the meter's history does not cover every day of the bill",
+            _not_covered(answer),
             expected=expected,
             covered=False,
             price_entry=entry.title,

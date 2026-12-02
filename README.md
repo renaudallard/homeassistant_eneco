@@ -308,9 +308,12 @@ billed above that, negative when it billed less; `expected` is the price
 integration's figure and `price_entry` the entry that gave it. It shows
 nothing, with the reason in `last_error`, when no entry checks the bill, when
 the price integration is too old to have `bill_cost` or answers something
-other than a number, or when the meter's history in Home Assistant does not
-reach back over every day of the year: the first year it can be compared is
-the first one Home Assistant recorded whole.
+other than a number, or when the price integration could not read and price
+every day of the year in full: the meter's history in Home Assistant does not
+reach back over every day of it (the first year it can be compared is the
+first one Home Assistant recorded whole), a day was left unpriced, or, as the
+electricity integration names them, a month had no card of its own, a card
+could not be read or a meter could not be read from the recorder.
 
 `binary_sensor.*_bill_disagrees` puts both checks in one, each held to the
 same threshold: 5 EUR or 1% of the bill, whichever is more. It is on

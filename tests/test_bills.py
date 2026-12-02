@@ -1100,7 +1100,41 @@ async def test_the_year_is_held_against_the_entry_checking_it(
         (
             "bill",
             {"cost": 1100.0, "covered": False},
-            "the meter's history does not cover every day of the bill",
+            "the meter's history does not cover every day of the bill, "
+            "or not every day could be priced",
+            1100.0,
+        ),
+        (
+            "bill",
+            {
+                "cost": 1100.0,
+                "covered": False,
+                "months_on_stand_in_card": ["2025-10", "2025-11"],
+                "months_not_read": [],
+                "meters_not_read": ["sensor.night", 3],
+            },
+            "the meter's history does not cover every day of the bill, or not "
+            "every day could be priced; no card of its own for 2025-10, 2025-11; "
+            "the recorder could not read sensor.night",
+            1100.0,
+        ),
+        (
+            "bill",
+            {
+                "cost": 1100.0,
+                "covered": False,
+                "months_not_read": ["2025-12"],
+            },
+            "the meter's history does not cover every day of the bill, or not "
+            "every day could be priced; the green energy cost card could not be "
+            "read for 2025-12",
+            1100.0,
+        ),
+        (
+            "bill",
+            {"cost": 1100.0, "covered": False, "months_not_read": "2025-12"},
+            "the meter's history does not cover every day of the bill, "
+            "or not every day could be priced",
             1100.0,
         ),
         (
@@ -1305,7 +1339,8 @@ def off(
             "0",
             [],
             STATE_UNKNOWN,
-            "the meter's history does not cover every day of the bill",
+            "the meter's history does not cover every day of the bill, "
+            "or not every day could be priced",
             0.0,
         ),
         (1100.0, False, "1", [off(0.2135)], "on", None, 14.18),
@@ -1315,7 +1350,8 @@ def off(
             "1",
             [off(0.1835)],
             STATE_UNKNOWN,
-            "the meter's history does not cover every day of the bill",
+            "the meter's history does not cover every day of the bill, "
+            "or not every day could be priced",
             3.55,
         ),
         (
