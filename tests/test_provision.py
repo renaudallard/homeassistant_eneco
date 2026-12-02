@@ -643,6 +643,39 @@ def test_the_rest_may_reach_past_the_last_period() -> None:
     assert got["period_cost"] == round((3500 + 460) * 0.10, 2)
 
 
+def test_a_month_not_over_yet_takes_the_one_a_year_earlier() -> None:
+    """Read days after a bill closed on 16 December, the period to January.
+
+    The days a year back reach into the January to come, which the portal
+    cannot list yet: they counted flat, and no advance was proposed for
+    weeks after each yearly bill.
+    """
+    lines = [
+        line("energy", "Conso", "2025-01-01", "2025-12-16", 3500, "kWh", 0.10, 0, 350),
+    ]
+    # Twice as much taken a day in January as in any other month.
+    profile = {
+        "2024-12": MonthVolume(31.0, 0.0),
+        **flat(2025),
+        "2025-01": MonthVolume(62.0, 0.0),
+    }
+    got = project(
+        energy_type="Electricity",
+        lines=lines,
+        bill_period=(date(2025, 1, 1), date(2025, 12, 16)),
+        bill_readings=({"offtake_single": 0}, {"offtake_single": 3500}),
+        latest=(date(2025, 12, 28), {"offtake_single": 3600}),
+        profile=profile,
+        rates=None,
+        period_end=date(2027, 1, 31),
+    )
+    assert got["volume_basis"] == "profile"
+    # The last period weighs 62 + 303 + 16 = 381; the days a year back, from
+    # 28 December 2024 to 31 January 2026, 4 + 396 + 62 with January 2026
+    # taken from January 2025.
+    assert got["offtake_kwh"] == round(100 + 3500 * 462 / 381, 1)
+
+
 def test_a_period_longer_than_a_year_is_scaled_by_its_months() -> None:
     """Two Januaries in 13 months weigh more than 365 of their 396 days.
 

@@ -378,7 +378,9 @@ works it out from your own last yearly bill instead:
 - **The rest of it** is the last period's volume times the weight its
   remaining days had a year earlier against the last period's: on the
   portal's monthly profile for what is taken, and on a solar profile for
-  what is fed back.
+  what is fed back. When the period runs to a reading month later in the
+  year, a month a year back that is not over yet takes the same month a
+  year before it.
 - **The price** is the last bill's, line by line at its latest unit price:
   each kWh line on the volume that bill charged it on, net (taken less fed
   back), gross or fed back, the yearly lines by the day, and the prosumer cap

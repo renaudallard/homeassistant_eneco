@@ -277,9 +277,10 @@ def rest_of_period(
     ``rest`` is the first and last day left of the running period. What the
     same days took a year earlier is the last period's volume times their
     weight over the last period's in the profile, which may reach past that
-    period when the next reading comes later in the year. Without the
-    portal's profile for every month needed, the days count flat, and the
-    basis says so.
+    period when the next reading comes later in the year. A month after
+    that period the portal does not list, as one not over yet, takes the
+    same month a year earlier. Without the portal's profile for every month
+    needed, the days count flat, and the basis says so.
     """
     first, last = last_period
     rest_from, rest_to = rest
@@ -287,6 +288,10 @@ def rest_of_period(
         return Volumes(0.0, 0.0), "measured"
     back_from, back_to = year_before(rest_from), year_before(rest_to)
     offtake = {k: v.offtake for k, v in profile.items()}
+    for month in _months_of(back_from, back_to):
+        earlier = f"{int(month[:4]) - 1}{month[4:]}"
+        if month > _month(last) and month not in offtake and earlier in offtake:
+            offtake[month] = offtake[earlier]
     part = _weigh(back_from, back_to, offtake)
     whole = _weigh(first, last, offtake)
     basis = "profile"
