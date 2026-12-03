@@ -313,10 +313,11 @@ every day of the year in full: the meter's history in Home Assistant does not
 reach back over every day of it (the first year it can be compared is the
 first one Home Assistant recorded whole), a day was left unpriced, or, as the
 electricity integration names them, a month had no card of its own, a card
-could not be read or a meter could not be read from the recorder. A price
-integration that names the month the contract was signed in, when its card,
-which every month is billed off, could not be read just now, has that month
-added as well.
+or a month's network tariff sheet could not be read, a year was weighted on
+no load or solar profile of its own, or a meter could not be read from the
+recorder. A price integration that names the month the contract was signed
+in, when its card, which every month is billed off, could not be read just
+now, has that month added as well.
 
 `binary_sensor.*_bill_disagrees` puts both checks in one, each held to the
 same threshold: 5 EUR or 1% of the bill, whichever is more. It is on

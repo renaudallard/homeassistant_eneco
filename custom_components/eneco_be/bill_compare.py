@@ -144,6 +144,8 @@ _NOT_COVERED: Final = (
     ("months_on_stand_in_card", "no card of its own for"),
     ("months_not_read", "the green energy cost card could not be read for"),
     ("meters_not_read", "the recorder could not read"),
+    ("network_months_not_read", "the network tariff sheet could not be read for"),
+    ("profiles_not_read", "no profile of its own for"),
 )
 
 

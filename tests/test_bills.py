@@ -1139,6 +1139,19 @@ async def test_the_year_is_held_against_the_entry_checking_it(
         ),
         (
             "bill",
+            {
+                "cost": 1100.0,
+                "covered": False,
+                "network_months_not_read": ["2026-01"],
+                "profiles_not_read": ["load 2025", "solar 2025"],
+            },
+            "the meter's history does not cover every day of the bill, or not "
+            "every day could be priced; the network tariff sheet could not be "
+            "read for 2026-01; no profile of its own for load 2025, solar 2025",
+            1100.0,
+        ),
+        (
+            "bill",
             {"cost": 1100.0, "covered": False, "signing_month_not_read": "2025-05"},
             "the meter's history does not cover every day of the bill, or not "
             "every day could be priced; the card the contract was signed on "
