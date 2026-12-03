@@ -316,8 +316,9 @@ electricity integration names them, a month had no card of its own, a card
 or a month's network tariff sheet could not be read, a year was weighted on
 no load or solar profile of its own, or a meter could not be read from the
 recorder. A price integration that names the month the contract was signed
-in, when its card, which every month is billed off, could not be read just
-now, has that month added as well.
+in (electricity 2026.12.5, gas 2026.12.3 or newer), when its card, which
+every month is billed off, could not be read just now, has that month added
+as well.
 
 `binary_sensor.*_bill_disagrees` puts both checks in one, each held to the
 same threshold: 5 EUR or 1% of the bill, whichever is more. It is on
@@ -397,8 +398,9 @@ works it out from your own last yearly bill instead:
   entry checks the bill (2026.11.17 or newer), since the index can move a lot
   in a year; electricity energy stays at the bill's price for now. When the
   entry checking the bill cannot give its prices, not loaded, refusing or
-  unable to read the card the contract was signed on just now, the amount of
-  the same period stands, or none shows, with the reason in
+  unable to read the card the contract was signed on just now (gas 2026.12.3
+  or newer), the amount of the same period stands, or none shows, with the
+  reason in
   `last_error`, and nothing is proposed: not the bill's price, which on an
   index can be far below today's. A disabled entry checks nothing.
 
