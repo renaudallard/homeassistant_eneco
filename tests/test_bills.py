@@ -1139,6 +1139,14 @@ async def test_the_year_is_held_against_the_entry_checking_it(
         ),
         (
             "bill",
+            {"cost": 1100.0, "covered": False, "signing_month_not_read": "2025-05"},
+            "the meter's history does not cover every day of the bill, or not "
+            "every day could be priced; the card the contract was signed on "
+            "could not be read for 2025-05",
+            1100.0,
+        ),
+        (
+            "bill",
             HomeAssistantError("the recorder is busy"),
             "Power Flex did not price the bill: the recorder is busy",
             None,

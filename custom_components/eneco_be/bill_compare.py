@@ -167,6 +167,13 @@ def _not_covered(answer: dict[str, Any]) -> str:
         )
         if names:
             reasons.append(f"{says} {', '.join(names)}")
+    # One month, not a list: the card the contract was signed on, which
+    # every month is billed off, could not be read just now.
+    signed = answer.get("signing_month_not_read")
+    if isinstance(signed, str):
+        reasons.append(
+            f"the card the contract was signed on could not be read for {signed}"
+        )
     return "; ".join(reasons)
 
 
