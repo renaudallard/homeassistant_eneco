@@ -90,7 +90,8 @@ async def async_energy_rates(
     one too old to price by the month: the bill's own price then stands.
     One that does but cannot answer raises RatesUnavailableError, since the
     bill's price can be far from today's, and an advance set from it far
-    too low.
+    too low. So does one that could not read the card the contract was
+    signed on: its months are then on their own cards, not the contract's.
     """
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
     entry = next(iter(_linked(hass, entity_id)), None)
@@ -114,6 +115,12 @@ async def async_energy_rates(
         _LOGGER.debug("%s gave no energy rates: %r", entry.title, err)
         why = str(err) or type(err).__name__
         raise RatesUnavailableError(f"{entry.title} gave no rates: {why}") from err
+    signed = answer.get("signing_month_not_read") if answer is not None else None
+    if isinstance(signed, str):
+        raise RatesUnavailableError(
+            f"{entry.title} could not read the card the contract was signed on "
+            f"for {signed}"
+        )
     months = answer.get("months") if answer is not None else None
     rates: dict[str, float] = {}
     for row in months if isinstance(months, list) else []:

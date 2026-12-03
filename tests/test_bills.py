@@ -1271,6 +1271,40 @@ async def test_a_gas_price_entry_that_cannot_answer_is_no_bill_price(
         await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
 
 
+@pytest.mark.parametrize("signed", ["2025-05", None, ["2025-05"]])
+async def test_a_signing_card_not_read_is_no_rate(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, signed: Any
+) -> None:
+    """The gas entry could not read the card the contract was signed on.
+
+    Its months are then priced on their own cards, not the contract's, so
+    no rate is taken, as a bill priced so is not covered. Only a month
+    counts: a value of no other kind is no claim.
+    """
+    unique_id = f"{EAN}_last_bill"
+    sensor = entity_registry.async_get_or_create("sensor", DOMAIN, unique_id)
+    price_entry(hass, "be_gas_prices", "bill_entity", sensor.entity_id)
+
+    async def handler(call: ServiceCall) -> Any:
+        return {
+            "signing_month_not_read": signed,
+            "months": [{"month": "2026-02", "eur_per_kwh": 0.1}],
+        }
+
+    hass.services.async_register(
+        "be_gas_prices", "energy_rate", handler, supports_response=SupportsResponse.ONLY
+    )
+    if not isinstance(signed, str):
+        got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+        assert got == {"2026-02": 0.1}
+        return
+    with pytest.raises(
+        RatesUnavailableError,
+        match="could not read the card the contract was signed on for 2025-05$",
+    ):
+        await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+
+
 async def test_no_gas_price_entry_leaves_the_bill_price(
     hass: HomeAssistant, entity_registry: er.EntityRegistry
 ) -> None:

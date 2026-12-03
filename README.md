@@ -396,8 +396,9 @@ works it out from your own last yearly bill instead:
   integration](https://github.com/renaudallard/homeassistant_be_gas_prices)
   entry checks the bill (2026.11.17 or newer), since the index can move a lot
   in a year; electricity energy stays at the bill's price for now. When the
-  entry checking the bill cannot give its prices, not loaded or refusing, the
-  amount of the same period stands, or none shows, with the reason in
+  entry checking the bill cannot give its prices, not loaded, refusing or
+  unable to read the card the contract was signed on just now, the amount of
+  the same period stands, or none shows, with the reason in
   `last_error`, and nothing is proposed: not the bill's price, which on an
   index can be far below today's. A disabled entry checks nothing.
 
