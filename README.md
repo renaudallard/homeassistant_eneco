@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/badge/Home%20Assistant-2026.8%2B-41BDF5?logo=home-assistant&logoColor=white&style=flat-square" alt="Home Assistant"/>
   </a>
   <a href="https://hacs.xyz">
-    <img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=flat-square" alt="HACS custom repository"/>
+    <img src="https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=flat-square" alt="HACS"/>
   </a>
   <a href="./LICENSE">
     <img src="https://img.shields.io/github/license/renaudallard/homeassistant_eneco?style=flat-square" alt="License"/>
@@ -92,9 +92,10 @@ it.
 
 Search for **Eneco Belgium** under *Settings > Marketplace* (Home Assistant
 2026.11 and later), or in HACS on an older version, install it and restart
-Home Assistant. If it is not listed yet, add this repository as a custom
-repository of type *Integration* first. Releases ship as a single archive, so
-downloading one is a single request rather than a file at a time.
+Home Assistant. Releases ship as a single archive, so downloading one is a
+single request rather than a file at a time.
+
+[![Open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=renaudallard&repository=homeassistant_eneco&category=integration)
 
 ### Manually
 
