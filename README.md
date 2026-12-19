@@ -398,7 +398,7 @@ works it out from your own last yearly bill instead:
   integration](https://github.com/renaudallard/homeassistant_be_gas_prices)
   entry (2026.11.17 or newer) or an [electricity price
   integration](https://github.com/renaudallard/homeassistant_be_electricity_prices)
-  entry (2026.12.29 or newer) checks the bill, since an index can move a lot
+  entry (2026.12.30 or newer) checks the bill, since an index can move a lot
   in a year. On electricity only the lines the bill names as its energy
   component are, on the volume it charged them on, and not the green energy
   cost beside them. The bill's price stands for a meter whose registers
