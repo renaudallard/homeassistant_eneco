@@ -53,6 +53,8 @@ PRICE_LINKS: Final = {
 SERVICE: Final = "bill_cost"
 # The action giving the energy price of each month, to project a bill with.
 RATES: Final = "energy_rate"
+# How the electricity entry refuses months before a change of contract.
+SWITCHED: Final = "window_before_switch"
 
 
 def _linked(hass: HomeAssistant, entity_id: str | None) -> list[ConfigEntry]:
@@ -81,6 +83,37 @@ class RatesUnavailableError(Exception):
     """The price entry checking the bill gave no rates; the text says why."""
 
 
+def _register_prices(row: Any) -> set[float | None]:
+    """Return the prices of an electricity month's registers."""
+    registers = row.get("registers") if isinstance(row, dict) else None
+    if not isinstance(registers, dict):
+        return set()
+    return {amount(price) for price in registers.values()}
+
+
+def _by_register(row: Any) -> bool:
+    """Return whether a month prices the meter's registers apart.
+
+    No one price is then the whole volume's, as a bill with one energy line
+    charges it, so the bill's own price stands.
+    """
+    prices = _register_prices(row)
+    return None not in prices and len(prices) > 1
+
+
+def _price(entry: ConfigEntry, row: dict[str, Any]) -> float | None:
+    """Return a month's price per kWh, or None for none.
+
+    Electricity gives one per register of the entry's meter, all the same
+    here (:func:`_by_register`), as a card priced the same day and night
+    gives on a bi-hourly meter.
+    """
+    if entry.domain != "be_electricity_prices":
+        return amount(row.get("eur_per_kwh"))
+    prices = _register_prices(row)
+    return prices.pop() if len(prices) == 1 else None
+
+
 async def async_energy_rates(
     hass: HomeAssistant, unique_id: str, start: str, end: str
 ) -> dict[str, float] | None:
@@ -88,6 +121,10 @@ async def async_energy_rates(
 
     Given by the entry checking the bill sensor, or None when none does, or
     one too old to price by the month: the bill's own price then stands.
+    Electricity is priced per register, and a meter whose registers are
+    priced apart gives None too: no one price is its whole volume's. So does
+    a period reaching back before a change of contract the electricity
+    entry recorded.
     One that does but cannot answer raises RatesUnavailableError, since the
     bill's price can be far from today's, and an advance set from it far
     too low. So does one that could not read the card the contract was
@@ -113,6 +150,14 @@ async def async_energy_rates(
     # again.
     except Exception as err:
         _LOGGER.debug("%s gave no energy rates: %r", entry.title, err)
+        if (
+            entry.domain == "be_electricity_prices"
+            and getattr(err, "translation_key", None) == SWITCHED
+        ):
+            # The period reaches back before a change of contract the entry
+            # recorded: it prices none of the months before it, and the
+            # bill's price stands for the period.
+            return None
         why = str(err) or type(err).__name__
         raise RatesUnavailableError(f"{entry.title} gave no rates: {why}") from err
     signed = answer.get("signing_month_not_read") if answer is not None else None
@@ -122,10 +167,17 @@ async def async_energy_rates(
             f"for {signed}"
         )
     months = answer.get("months") if answer is not None else None
+    if (
+        entry.domain == "be_electricity_prices"
+        and isinstance(months, list)
+        and any(_by_register(row) for row in months)
+    ):
+        _LOGGER.debug("%s prices the meter by register", entry.title)
+        return None
     rates: dict[str, float] = {}
     for row in months if isinstance(months, list) else []:
         month = row.get("month") if isinstance(row, dict) else None
-        price = amount(row.get("eur_per_kwh")) if isinstance(row, dict) else None
+        price = _price(entry, row) if isinstance(row, dict) else None
         if not isinstance(month, str) or price is None:
             raise RatesUnavailableError(f"{entry.title} gave a rate that is no price")
         rates[month] = price

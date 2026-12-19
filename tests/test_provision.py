@@ -164,6 +164,77 @@ def test_each_line_is_charged_on_the_volume_its_bill_used() -> None:
     )
 
 
+def _coded(lines: list[dict[str, Any]], codes: dict[str, str]) -> list[dict[str, Any]]:
+    """Return ``lines`` with the bill's own name of each label in ``codes``."""
+    return [{**line, "code": codes.get(line["label"])} for line in lines]
+
+
+def test_electricity_energy_lines_give_way_to_the_rates() -> None:
+    """Only the bill's energy component is priced on the rates.
+
+    On the volume it was charged on, net under compensation. The green energy
+    cost beside it stays at the bill's price.
+    """
+    lines = _coded(
+        [
+            *COMPENSATED,
+            line(
+                "energy", "Vert", "2025-01-01", "2025-12-31", 1000, "kWh", 0.03, 0, 30
+            ),
+        ],
+        {
+            "Conso": "Energiecomponent ElectricityAplusTH",
+            "Vert": "GSC administratiekost",
+        },
+    )
+
+    def year(rates: dict[str, float] | None) -> dict[str, Any]:
+        return project(
+            energy_type="Electricity",
+            lines=lines,
+            bill_period=(date(2025, 1, 1), date(2025, 12, 31)),
+            bill_readings=(
+                {"offtake_single": 0, "injection_single": 0},
+                {"offtake_single": 3000, "injection_single": 2000},
+            ),
+            latest=(
+                date(2026, 7, 2),
+                {"offtake_single": 4500, "injection_single": 3000},
+            ),
+            profile=flat(2025),
+            rates=rates,
+            period_end=date(2026, 12, 31),
+        )
+
+    months = [f"2026-{n:02d}" for n in range(1, 13)]
+    on_bill = year(None)
+    same = year(dict.fromkeys(months, 0.20))
+    dearer = year(dict.fromkeys(months, 0.30))
+    assert on_bill["energy_price"] == "last_bill"
+    assert same["energy_price"] == "price_integration"
+    assert same["period_cost"] == pytest.approx(on_bill["period_cost"], abs=0.02)
+    # 0,10 more on each kWh taken less fed back, not on the green cost.
+    assert dearer["period_cost"] - same["period_cost"] == pytest.approx(
+        same["net_kwh"] * 0.10, abs=0.05
+    )
+    # A line the bill does not name as its energy component is left alone,
+    # and with it the rates.
+    plain = project(
+        energy_type="Electricity",
+        lines=COMPENSATED,
+        bill_period=(date(2025, 1, 1), date(2025, 12, 31)),
+        bill_readings=(
+            {"offtake_single": 0, "injection_single": 0},
+            {"offtake_single": 3000, "injection_single": 2000},
+        ),
+        latest=(date(2026, 7, 2), {"offtake_single": 4500, "injection_single": 3000}),
+        profile=flat(2025),
+        rates=dict.fromkeys(months, 0.30),
+        period_end=date(2026, 12, 31),
+    )
+    assert plain["energy_price"] == "last_bill"
+
+
 def test_a_line_matching_no_volume_is_refused() -> None:
     """A line on no volume of its bill would be priced on a wrong one."""
     odd = [

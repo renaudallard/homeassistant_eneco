@@ -67,7 +67,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, ServiceCall, State, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -1209,26 +1209,31 @@ async def test_a_year_not_priced_says_why(
     assert state_of(hass, LAST_BILL).state == "1139.28"
 
 
+@pytest.mark.parametrize("domain", ["be_gas_prices", "be_electricity_prices"])
 @pytest.mark.parametrize("rate", [float("nan"), float("inf"), 0.1])
 async def test_a_rate_that_is_no_number_is_not_taken(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry, rate: float
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, rate: float, domain: str
 ) -> None:
-    """A gas rate that is not a number would cost the period nothing or all.
+    """A rate that is not a number would cost the period nothing or all.
 
     The advance proposed from it would be the contract's minimum or maximum.
+    Electricity gives it for each register of the meter.
     """
     unique_id = f"{EAN}_last_bill"
     sensor = entity_registry.async_get_or_create("sensor", DOMAIN, unique_id)
-    price_entry(hass, checks=sensor.entity_id)
+    key = "bill_entity" if domain == "be_gas_prices" else "eneco_bill"
+    price_entry(hass, domain, key, sensor.entity_id)
+    row: dict[str, Any] = (
+        {"eur_per_kwh": rate}
+        if domain == "be_gas_prices"
+        else {"registers": {"single": rate}}
+    )
 
     async def handler(call: ServiceCall) -> Any:
-        return {"months": [{"month": "2026-02", "eur_per_kwh": rate}]}
+        return {"months": [{"month": "2026-02", **row}]}
 
     hass.services.async_register(
-        "be_electricity_prices",
-        "energy_rate",
-        handler,
-        supports_response=SupportsResponse.ONLY,
+        domain, "energy_rate", handler, supports_response=SupportsResponse.ONLY
     )
     if rate == 0.1:
         got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
@@ -1302,6 +1307,82 @@ async def test_a_signing_card_not_read_is_no_rate(
         RatesUnavailableError,
         match="could not read the card the contract was signed on for 2025-05$",
     ):
+        await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+
+
+@pytest.mark.parametrize(
+    "registers",
+    [
+        {"peak": 0.3, "offpeak": 0.2},
+        {"single": 0.3, "night": 0.2},
+        {"peak": 0.3, "offpeak": 0.3},
+        {"single": 0.3},
+        ["single"],
+        {},
+    ],
+)
+async def test_electricity_on_more_than_one_register_keeps_the_bill_price(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, registers: Any
+) -> None:
+    """A meter priced differently per register has no one price for it all.
+
+    The bill's own price then stands. One priced the same on each has one,
+    and a row without its registers none.
+    """
+    unique_id = f"{EAN}_last_bill"
+    sensor = entity_registry.async_get_or_create("sensor", DOMAIN, unique_id)
+    price_entry(hass, checks=sensor.entity_id)
+
+    async def handler(call: ServiceCall) -> Any:
+        return {"months": [{"month": "2026-02", "registers": registers}]}
+
+    hass.services.async_register(
+        "be_electricity_prices",
+        "energy_rate",
+        handler,
+        supports_response=SupportsResponse.ONLY,
+    )
+    if isinstance(registers, dict) and set(registers.values()) == {0.3}:
+        got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+        assert got == {"2026-02": 0.3}
+        return
+    if len(registers) == 2:
+        got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+        assert got is None
+        return
+    with pytest.raises(RatesUnavailableError, match="no price"):
+        await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+
+
+@pytest.mark.parametrize("domain", ["be_electricity_prices", "be_gas_prices"])
+async def test_a_period_before_a_contract_change_keeps_the_bill_price(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, domain: str
+) -> None:
+    """The electricity entry prices no month before the change it recorded.
+
+    The bill's own price then stands for the period. Gas refusing the same
+    is still an error.
+    """
+    unique_id = f"{EAN}_last_bill"
+    sensor = entity_registry.async_get_or_create("sensor", DOMAIN, unique_id)
+    key = "bill_entity" if domain == "be_gas_prices" else "eneco_bill"
+    price_entry(hass, domain, key, sensor.entity_id)
+
+    async def handler(call: ServiceCall) -> Any:
+        raise ServiceValidationError(
+            translation_domain=domain,
+            translation_key="window_before_switch",
+            translation_placeholders={"switched": "2026-06-15"},
+        )
+
+    hass.services.async_register(
+        domain, "energy_rate", handler, supports_response=SupportsResponse.ONLY
+    )
+    if domain == "be_electricity_prices":
+        got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+        assert got is None
+        return
+    with pytest.raises(RatesUnavailableError):
         await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
 
 

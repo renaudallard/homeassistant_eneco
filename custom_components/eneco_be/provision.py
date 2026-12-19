@@ -61,6 +61,9 @@ from .const import GAS
 SOLAR: Final = (30, 50, 85, 115, 130, 130, 130, 115, 90, 60, 32, 23)
 # How far a line's quantity may be from the volume it is charged on.
 MATCH: Final = 0.05
+# How an electricity bill names its energy lines, apart from the green energy
+# cost in the same section.
+ENERGY_COMPONENT: Final = "Energiecomponent"
 
 
 class ProvisionError(Exception):
@@ -75,7 +78,8 @@ class Part:
     how: str  # "kwh", "year" or "day"
     basis: str | None  # "net", "gross" or "injection" for "kwh"
     rate: float  # EUR VAT included, per kWh, per year or per day
-    energy: bool  # the energy line itself, which a price integration may price
+    energy: bool  # a kWh line of the energy section
+    code: str | None = None  # the bill's own name for the line, if it gives one
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,7 +219,12 @@ def parts(lines: list[dict[str, Any]], billed: Volumes, days: int) -> list[Part]
                 )
             out.append(
                 Part(
-                    label, "kwh", basis, latest["unit_price"] * vat, section == "energy"
+                    label,
+                    "kwh",
+                    basis,
+                    latest["unit_price"] * vat,
+                    section == "energy",
+                    latest.get("code"),
                 )
             )
         elif latest["unit"] == "year" and latest["unit_price"] is not None:
@@ -328,6 +337,28 @@ def year_share(start: date, end: date, profile: Mapping[str, float]) -> float:
     return year / period if period > 0 else 365 / ((end - start).days + 1)
 
 
+def _volume(volumes: Volumes, basis: str) -> float:
+    """Return the volume a kWh line is charged on: net, gross or injection."""
+    if basis == "net":
+        return volumes.net
+    return volumes.offtake if basis == "gross" else volumes.injection
+
+
+def _energy_parts(energy_type: str, priced: list[Part]) -> list[Part]:
+    """Return the energy lines a price integration's rates price instead.
+
+    On electricity only those the bill names as its energy component: the
+    green energy cost beside them is the bill's own figure.
+    """
+    return [
+        part
+        for part in priced
+        if part.energy
+        and part.how == "kwh"
+        and (energy_type == GAS or (part.code or "").startswith(ENERGY_COMPONENT))
+    ]
+
+
 def cost(
     priced: list[Part],
     volumes: Volumes,
@@ -336,14 +367,13 @@ def cost(
 ) -> float:
     """Return what ``volumes`` over ``days`` cost.
 
-    ``energy`` is the gas energy priced apart, 0 when the bill's own energy
-    line is among ``priced``.
+    ``energy`` is the energy priced apart on a price integration's rates, 0
+    when the bill's own energy line is among ``priced``.
     """
-    on = {"net": volumes.net, "gross": volumes.offtake, "injection": volumes.injection}
     total = energy
     for part in priced:
         if part.how == "kwh" and part.basis is not None:
-            total += part.rate * on[part.basis]
+            total += part.rate * _volume(volumes, part.basis)
         elif part.how == "year":
             total += part.rate * days / 365
         else:
@@ -399,7 +429,7 @@ def project(
     """Return the running period's volumes and cost, and a year's advance.
 
     ``bill_readings`` are the official readings that opened and closed the
-    last bill, ``latest`` the newest reading and its date, ``rates`` the gas
+    last bill, ``latest`` the newest reading and its date, ``rates`` the
     energy price of each month of the period, VAT included, if a price
     integration gave them, and ``period_end`` the period's last day
     (:func:`reading_end`).
@@ -434,21 +464,34 @@ def project(
     energy = 0.0
     year_rate = 0.0
     priced_by = "last_bill"
-    if energy_type == GAS and rates:
-        # The gas energy at each month's rate: the bill's own energy line is
-        # taken out, and the kWh spread over the months they fall in.
-        energy_parts = [part for part in priced if part.energy and part.how == "kwh"]
-        if energy_parts:
-            priced = [part for part in priced if part not in energy_parts]
-            months = _spread(start, measured_to, measured.offtake, profile)
-            for month, kwh in _spread(rest_from, end, rest.offtake, profile).items():
-                months[month] = months.get(month, 0.0) + kwh
-            latest_rate = rates[max(rates)]
-            energy = sum(
-                kwh * rates.get(month, latest_rate) for month, kwh in months.items()
-            )
-            year_rate = latest_rate
-            priced_by = "price_integration"
+    energy_parts = _energy_parts(energy_type, priced) if rates else []
+    bases = {part.basis for part in energy_parts}
+    # Gas on what was taken, whatever volume its lines tie with; electricity
+    # on the one its energy lines were charged on.
+    if energy_type == GAS:
+        charged_on = "gross" if energy_parts else None
+    else:
+        charged_on = bases.pop() if len(bases) == 1 else None
+    if rates and charged_on is not None:
+        # The energy at each month's rate: the bill's own energy lines are
+        # taken out, and the rate of each month weighs what is taken in it.
+        # It is charged on the volume those lines were, net under
+        # compensation.
+        priced = [part for part in priced if part not in energy_parts]
+        months = _spread(start, measured_to, measured.offtake, profile)
+        for month, kwh in _spread(rest_from, end, rest.offtake, profile).items():
+            months[month] = months.get(month, 0.0) + kwh
+        latest_rate = rates[max(rates)]
+        drawn = sum(months.values())
+        rate = (
+            sum(kwh * rates.get(month, latest_rate) for month, kwh in months.items())
+            / drawn
+            if drawn
+            else latest_rate
+        )
+        energy = rate * _volume(volumes, charged_on)
+        year_rate = latest_rate
+        priced_by = "price_integration"
 
     period_cost = cost(priced, volumes, days, energy)
     taken = {k: v.offtake for k, v in profile.items()}
@@ -457,7 +500,12 @@ def project(
         volumes.injection
         * year_share(start, end, _solar(date(1, 1, 1), date(1, 12, 31))),
     )
-    year_cost = cost(priced, year, 365, year.offtake * year_rate)
+    year_cost = cost(
+        priced,
+        year,
+        365,
+        0.0 if charged_on is None else year_rate * _volume(year, charged_on),
+    )
     return {
         "period_start": start.isoformat(),
         "period_end": end.isoformat(),

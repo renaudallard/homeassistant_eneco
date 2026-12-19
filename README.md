@@ -393,11 +393,21 @@ works it out from your own last yearly bill instead:
 - **The price** is the last bill's, line by line at its latest unit price:
   each kWh line on the volume that bill charged it on, net (taken less fed
   back), gross or fed back, the yearly lines by the day, and the prosumer cap
-  at what it came to per day. Gas energy is priced month by month at the
-  index of each month when a [gas price
+  at what it came to per day. The energy is priced month by month at each
+  month's price when a [gas price
   integration](https://github.com/renaudallard/homeassistant_be_gas_prices)
-  entry checks the bill (2026.11.17 or newer), since the index can move a lot
-  in a year; electricity energy stays at the bill's price for now. When the
+  entry (2026.11.17 or newer) or an [electricity price
+  integration](https://github.com/renaudallard/homeassistant_be_electricity_prices)
+  entry (2026.12.29 or newer) checks the bill, since an index can move a lot
+  in a year. On electricity only the lines the bill names as its energy
+  component are, on the volume it charged them on, and not the green energy
+  cost beside them. The bill's price stands for a meter whose registers
+  that entry prices apart, day and night, since no one price is then that
+  of its whole volume; for a bill naming no energy component, whose energy
+  lines cannot be told from the green energy cost; and for a period reaching
+  back before a change of contract recorded in the electricity entry, whose
+  months before it that entry does not price, though that is the old
+  contract's price. When the
   entry checking the bill cannot give its prices, not loaded, refusing or
   unable to read the card the contract was signed on just now (gas 2026.12.3
   or newer), the amount of the same period stands, or none shows, with the

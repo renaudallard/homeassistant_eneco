@@ -1467,6 +1467,68 @@ async def test_no_gas_advance_from_the_bill_price_when_rates_fail(
     assert got["error"] == "the gas prices were not read: Gas is not loaded"
 
 
+async def test_an_electricity_advance_is_priced_on_the_rates(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The electricity price entry gives each month's energy price.
+
+    The bill's energy component gives way to it, and when it cannot be read
+    nothing is proposed from the bill's price.
+    """
+    freezer.move_to(TODAY)
+    portal(
+        aioclient_mock,
+        [contract(EAN, "Electricity", 56.51, 1663.29)],
+        {"currentAmount": 56.51},
+    )
+    entry = bills_entry(hass, **{CONF_READ_BILLS: True})
+    await setup(hass, entry)
+    bills = entry.runtime_data.bills
+    assert bills is not None
+    year = bills.data[METER_ID]["year"]
+
+    async def provision(rates: Any) -> dict[str, Any]:
+        with patch(
+            "custom_components.eneco_be.bills.async_energy_rates", AsyncMock(**rates)
+        ) as asked:
+            got: dict[str, Any] = await bills._async_provision(  # noqa: SLF001
+                ACCOUNT,
+                ADDRESS,
+                meter_of(entry).data,
+                ServiceDeliveryPoint(EAN, "Electricity", meter_number="M1"),
+                year,
+                [],
+                "the portal lists no advances",
+                date(2026, 11, 26),
+            )
+        assert asked.await_args is not None
+        assert asked.await_args.args[1:] == (
+            f"{EAN}_last_bill",
+            "2026-02-01",
+            "2027-01-31",
+        )
+        return got
+
+    months = [f"2026-{n:02d}" for n in range(2, 13)] + ["2027-01"]
+    on_bill = await provision({"return_value": None})
+    low = await provision({"return_value": dict.fromkeys(months, 0.10)})
+    high = await provision({"return_value": dict.fromkeys(months, 0.20)})
+    assert on_bill["energy_price"] == "last_bill"
+    assert low["energy_price"] == high["energy_price"] == "price_integration"
+    assert high["period_cost"] - low["period_cost"] == pytest.approx(
+        high["net_kwh"] * 0.10, abs=0.05
+    )
+    failed = await provision(
+        {"side_effect": RatesUnavailableError("Power Flex is not loaded")}
+    )
+    assert failed.get("monthly_advance") is None
+    assert failed["error"] == (
+        "the electricity prices were not read: Power Flex is not loaded"
+    )
+
+
 @pytest.mark.parametrize(
     ("energy", "due"),
     [("Electricity", 400.0), ("Electricity", -400.0), ("Both", 400.0)],

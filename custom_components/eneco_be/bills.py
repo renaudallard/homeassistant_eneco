@@ -77,7 +77,6 @@ from .const import (
     CONF_EAN,
     CONF_ENERGY_TYPE,
     DOMAIN,
-    GAS,
     LAST_BILL,
 )
 from .provision import (
@@ -717,16 +716,14 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             read_on = date.fromisoformat(newest_reading.date)
         except ValueError:
             return {"error": "the newest reading has no date"}
-        rates = None
-        if kind == GAS:
-            try:
-                rates = await async_energy_rates(
-                    self.hass, f"{ean}_{LAST_BILL}", start.isoformat(), end.isoformat()
-                )
-            except RatesUnavailableError as err:
-                # Not the bill's price instead: on an indexed contract it can
-                # be far below today's, and the advance set far too low.
-                return kept | {"error": f"the gas prices were not read: {err}"}
+        try:
+            rates = await async_energy_rates(
+                self.hass, f"{ean}_{LAST_BILL}", start.isoformat(), end.isoformat()
+            )
+        except RatesUnavailableError as err:
+            # Not the bill's price instead: on an indexed contract it can
+            # be far below today's, and the advance set far too low.
+            return kept | {"error": f"the {kind.lower()} prices were not read: {err}"}
         try:
             result = project(
                 energy_type=kind,
