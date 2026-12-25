@@ -2,6 +2,10 @@
 # pytest-homeassistant-custom-component tracks a Home Assistant release; keep
 # the two in step when bumping either.
 homeassistant==2026.8.2
+# That release's own pins for the packages it brings in: bump the tag below
+# with the version above. Left to choose, pip took habluetooth 10, which the
+# test fixtures of 2026.8.2 cannot use, and every test failed at setup.
+-c https://raw.githubusercontent.com/home-assistant/core/2026.8.2/homeassistant/package_constraints.txt
 mypy==2.3.1
 # What the manifest requires, at the version Home Assistant installs today.
 pypdf==7.0.1
