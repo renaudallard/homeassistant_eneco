@@ -45,7 +45,10 @@ from custom_components.eneco_be.api import (
     ServiceDeliveryPoint,
 )
 from custom_components.eneco_be.api_billing import AdvanceAmounts, ContractAdvance
-from custom_components.eneco_be.bill_compare import RatesUnavailableError
+from custom_components.eneco_be.bill_compare import (
+    RatesUnavailableError,
+    UnknownTermsError,
+)
 from custom_components.eneco_be.bills import BillCoordinator
 from custom_components.eneco_be.const import (
     CONF_ACCOUNT,
@@ -1527,6 +1530,48 @@ async def test_an_electricity_advance_is_priced_on_the_rates(
     assert failed["error"] == (
         "the electricity prices were not read: Power Flex is not loaded"
     )
+
+
+@pytest.mark.parametrize("raised", [RatesUnavailableError, UnknownTermsError])
+async def test_an_amount_worked_out_on_a_new_customer_s_prices_goes(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    raised: type[RatesUnavailableError],
+) -> None:
+    """Rates that cannot be read today leave the amount of the period standing.
+
+    A price entry that does not know the contract's terms gave a new
+    customer's prices, and may have before without saying so: the amount
+    worked out on them stood until the next bill.
+    """
+    freezer.move_to(TODAY)
+    portal(
+        aioclient_mock,
+        [contract(EAN, "Electricity", 56.51, 1663.29)],
+        {"currentAmount": 56.51},
+        word="Électricité",
+    )
+    entry = bills_entry(hass, **{CONF_READ_BILLS: True})
+    rates = AsyncMock(return_value={"2026-02": 0.10})
+    with patch("custom_components.eneco_be.bills.async_energy_rates", rates):
+        await setup(hass, entry)
+        before = state_of(hass, METER)
+        bills = entry.runtime_data.bills
+        assert bills is not None
+        rates.side_effect = raised("Power Flex says why")
+        await bills.async_refresh()
+        await hass.async_block_till_done()
+        after = state_of(hass, METER)
+        total = state_of(hass, ADDRESS_TOTAL)
+
+    assert before.attributes["last_error"] is None
+    assert float(before.state) > 0
+    assert after.attributes["last_error"] == (
+        "the electricity prices were not read: Power Flex says why"
+    )
+    stands = before.state if raised is RatesUnavailableError else STATE_UNKNOWN
+    assert after.state == total.state == stands
 
 
 @pytest.mark.parametrize(

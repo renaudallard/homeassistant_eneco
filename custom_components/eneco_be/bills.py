@@ -54,7 +54,12 @@ from .advice import address_proposal, no_proposal
 from .api import EnecoAuthError, EnecoClient, EnecoError, ServiceDeliveryPoint
 from .api_billing import AdvanceAmounts, Invoice
 from .bill import BillFormatError, parse_advance, parse_bill, pdf_text
-from .bill_compare import RatesUnavailableError, async_compare, async_energy_rates
+from .bill_compare import (
+    RatesUnavailableError,
+    UnknownTermsError,
+    async_compare,
+    async_energy_rates,
+)
 from .bill_year import (
     INTERMEDIARY,
     MONTHLY,
@@ -722,8 +727,10 @@ class BillCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             )
         except RatesUnavailableError as err:
             # Not the bill's price instead: on an indexed contract it can
-            # be far below today's, and the advance set far too low.
-            return kept | {"error": f"the {kind.lower()} prices were not read: {err}"}
+            # be far below today's, and the advance set far too low. Nor the
+            # amount kept, where it may come from a new customer's prices.
+            stands = {} if isinstance(err, UnknownTermsError) else kept
+            return stands | {"error": f"the {kind.lower()} prices were not read: {err}"}
         try:
             result = project(
                 energy_type=kind,

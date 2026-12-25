@@ -48,6 +48,7 @@ from custom_components.eneco_be.api import (
 )
 from custom_components.eneco_be.bill_compare import (
     RatesUnavailableError,
+    UnknownTermsError,
     async_energy_rates,
 )
 from custom_components.eneco_be.bill_year import not_read
@@ -1101,7 +1102,7 @@ async def test_the_year_is_held_against_the_entry_checking_it(
             "bill",
             {"cost": 1100.0, "covered": False},
             "the meter's history does not cover every day of the bill, "
-            "or not every day could be priced",
+            "or not every day could be priced as billed",
             1100.0,
         ),
         (
@@ -1114,8 +1115,8 @@ async def test_the_year_is_held_against_the_entry_checking_it(
                 "meters_not_read": ["sensor.night", 3],
             },
             "the meter's history does not cover every day of the bill, or not "
-            "every day could be priced; no card of its own for 2025-10, 2025-11; "
-            "the recorder could not read sensor.night",
+            "every day could be priced as billed; no card of its own for 2025-10, "
+            "2025-11; the recorder could not read sensor.night",
             1100.0,
         ),
         (
@@ -1126,15 +1127,15 @@ async def test_the_year_is_held_against_the_entry_checking_it(
                 "months_not_read": ["2025-12"],
             },
             "the meter's history does not cover every day of the bill, or not "
-            "every day could be priced; the green energy cost card could not be "
-            "read for 2025-12",
+            "every day could be priced as billed; the green energy cost card could "
+            "not be read for 2025-12",
             1100.0,
         ),
         (
             "bill",
             {"cost": 1100.0, "covered": False, "months_not_read": "2025-12"},
             "the meter's history does not cover every day of the bill, "
-            "or not every day could be priced",
+            "or not every day could be priced as billed",
             1100.0,
         ),
         (
@@ -1146,16 +1147,28 @@ async def test_the_year_is_held_against_the_entry_checking_it(
                 "profiles_not_read": ["load 2025", "solar 2025"],
             },
             "the meter's history does not cover every day of the bill, or not "
-            "every day could be priced; the network tariff sheet could not be "
-            "read for 2026-01; no profile of its own for load 2025, solar 2025",
+            "every day could be priced as billed; the network tariff sheet could "
+            "not be read for 2026-01; no profile of its own for load 2025, solar 2025",
             1100.0,
         ),
         (
             "bill",
             {"cost": 1100.0, "covered": False, "signing_month_not_read": "2025-05"},
             "the meter's history does not cover every day of the bill, or not "
-            "every day could be priced; the card the contract was signed on "
-            "could not be read for 2025-05",
+            "every day could be priced as billed; the card the contract was signed "
+            "on could not be read for 2025-05",
+            1100.0,
+        ),
+        (
+            "bill",
+            {
+                "cost": 1100.0,
+                "covered": False,
+                "months_on_own_card": ["2025-02", "2025-03"],
+            },
+            "the meter's history does not cover every day of the bill, or not "
+            "every day could be priced as billed; the contract terms in force "
+            "are not known for 2025-02, 2025-03",
             1100.0,
         ),
         (
@@ -1276,38 +1289,60 @@ async def test_a_gas_price_entry_that_cannot_answer_is_no_bill_price(
         await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
 
 
-@pytest.mark.parametrize("signed", ["2025-05", None, ["2025-05"]])
-async def test_a_signing_card_not_read_is_no_rate(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry, signed: Any
+@pytest.mark.parametrize(
+    ("key", "value", "error"),
+    [
+        (
+            "signing_month_not_read",
+            "2025-05",
+            "could not read the card the contract was signed on for 2025-05$",
+        ),
+        ("signing_month_not_read", None, None),
+        ("signing_month_not_read", ["2025-05"], None),
+        (
+            "months_on_own_card",
+            ["2026-02"],
+            "does not know the terms the contract was signed at; "
+            "type them in its settings$",
+        ),
+        ("months_on_own_card", [], None),
+        ("months_on_own_card", [None, 3], None),
+        ("months_on_own_card", "2026-02", None),
+    ],
+)
+async def test_months_off_the_contract_s_terms_are_no_rates(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    key: str,
+    value: Any,
+    error: str | None,
 ) -> None:
-    """The gas entry could not read the card the contract was signed on.
+    """The gas entry did not price the months at the contract's terms.
 
-    Its months are then priced on their own cards, not the contract's, so
-    no rate is taken, as a bill priced so is not covered. Only a month
-    counts: a value of no other kind is no claim.
+    It could not read the card the contract was signed on, or nobody holds
+    that card and its figures were not typed. The months are then on their
+    own cards, a new customer's price, so no rate is taken, as a bill priced
+    so is not covered. A value of another kind is no claim.
+
+    Only the second says that the prices given before were no better.
     """
     unique_id = f"{EAN}_last_bill"
     sensor = entity_registry.async_get_or_create("sensor", DOMAIN, unique_id)
     price_entry(hass, "be_gas_prices", "bill_entity", sensor.entity_id)
 
     async def handler(call: ServiceCall) -> Any:
-        return {
-            "signing_month_not_read": signed,
-            "months": [{"month": "2026-02", "eur_per_kwh": 0.1}],
-        }
+        return {key: value, "months": [{"month": "2026-02", "eur_per_kwh": 0.1}]}
 
     hass.services.async_register(
         "be_gas_prices", "energy_rate", handler, supports_response=SupportsResponse.ONLY
     )
-    if not isinstance(signed, str):
+    if error is None:
         got = await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
         assert got == {"2026-02": 0.1}
         return
-    with pytest.raises(
-        RatesUnavailableError,
-        match="could not read the card the contract was signed on for 2025-05$",
-    ):
+    with pytest.raises(RatesUnavailableError, match=error) as raised:
         await async_energy_rates(hass, unique_id, "2026-02-01", "2027-01-31")
+    assert isinstance(raised.value, UnknownTermsError) is (key == "months_on_own_card")
 
 
 @pytest.mark.parametrize(
@@ -1476,7 +1511,7 @@ def off(
             [],
             STATE_UNKNOWN,
             "the meter's history does not cover every day of the bill, "
-            "or not every day could be priced",
+            "or not every day could be priced as billed",
             0.0,
         ),
         (1100.0, False, "1", [off(0.2135)], "on", None, 14.18),
@@ -1487,7 +1522,7 @@ def off(
             [off(0.1835)],
             STATE_UNKNOWN,
             "the meter's history does not cover every day of the bill, "
-            "or not every day could be priced",
+            "or not every day could be priced as billed",
             3.55,
         ),
         (

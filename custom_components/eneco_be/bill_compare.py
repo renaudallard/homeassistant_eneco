@@ -55,6 +55,10 @@ SERVICE: Final = "bill_cost"
 RATES: Final = "energy_rate"
 # How the electricity entry refuses months before a change of contract.
 SWITCHED: Final = "window_before_switch"
+# The months a price entry prices on their own cards, a new customer's price,
+# since it does not know the contract terms then in force. Gas lists them in
+# both answers, electricity in bill_cost only.
+OWN_CARD: Final = "months_on_own_card"
 
 
 def _linked(hass: HomeAssistant, entity_id: str | None) -> list[ConfigEntry]:
@@ -81,6 +85,22 @@ def _price_entry(hass: HomeAssistant, entity_id: str) -> ConfigEntry | None:
 
 class RatesUnavailableError(Exception):
     """The price entry checking the bill gave no rates; the text says why."""
+
+
+class UnknownTermsError(RatesUnavailableError):
+    """The price entry does not know the terms the contract was signed at.
+
+    Its prices are a new customer's, and an amount worked out earlier may
+    come from them as well: older versions did not say.
+    """
+
+
+def _names(answer: dict[str, Any], key: str) -> list[str]:
+    """Return the names a price entry's answer lists under a key."""
+    found = answer.get(key)
+    if not isinstance(found, list):
+        return []
+    return [name for name in found if isinstance(name, str)]
 
 
 def _register_prices(row: Any) -> set[float | None]:
@@ -129,6 +149,8 @@ async def async_energy_rates(
     bill's price can be far from today's, and an advance set from it far
     too low. So does one that could not read the card the contract was
     signed on: its months are then on their own cards, not the contract's.
+    A gas entry with no such card to read, nor the contract's figures typed
+    in its settings, raises UnknownTermsError.
     """
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
     entry = next(iter(_linked(hass, entity_id)), None)
@@ -160,13 +182,19 @@ async def async_energy_rates(
             return None
         why = str(err) or type(err).__name__
         raise RatesUnavailableError(f"{entry.title} gave no rates: {why}") from err
-    signed = answer.get("signing_month_not_read") if answer is not None else None
+    answer = answer or {}
+    signed = answer.get("signing_month_not_read")
     if isinstance(signed, str):
         raise RatesUnavailableError(
             f"{entry.title} could not read the card the contract was signed on "
             f"for {signed}"
         )
-    months = answer.get("months") if answer is not None else None
+    if _names(answer, OWN_CARD):
+        raise UnknownTermsError(
+            f"{entry.title} does not know the terms the contract was signed "
+            "at; type them in its settings"
+        )
+    months = answer.get("months")
     if (
         entry.domain == "be_electricity_prices"
         and isinstance(months, list)
@@ -201,6 +229,7 @@ def _result(error: str, **found: Any) -> dict[str, Any]:
 # in, each with what it says of them.
 _NOT_COVERED: Final = (
     ("months_on_stand_in_card", "no card of its own for"),
+    (OWN_CARD, "the contract terms in force are not known for"),
     ("months_not_read", "the green energy cost card could not be read for"),
     ("meters_not_read", "the recorder could not read"),
     ("network_months_not_read", "the network tariff sheet could not be read for"),
@@ -217,16 +246,10 @@ def _not_covered(answer: dict[str, Any]) -> str:
     """
     reasons = [
         "the meter's history does not cover every day of the bill, "
-        "or not every day could be priced"
+        "or not every day could be priced as billed"
     ]
     for key, says in _NOT_COVERED:
-        found = answer.get(key)
-        names = (
-            [name for name in found if isinstance(name, str)]
-            if isinstance(found, list)
-            else []
-        )
-        if names:
+        if names := _names(answer, key):
             reasons.append(f"{says} {', '.join(names)}")
     # One month, not a list: the card the contract was signed on, which
     # every month is billed off, could not be read just now.

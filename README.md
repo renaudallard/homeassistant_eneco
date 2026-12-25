@@ -319,7 +319,15 @@ no load or solar profile of its own, or a meter could not be read from the
 recorder. A price integration that names the month the contract was signed
 in (electricity 2026.12.5, gas 2026.12.3 or newer), when its card, which
 every month is billed off, could not be read just now, has that month added
-as well.
+as well. The months priced on their own cards, a new customer's price, because
+the contract terms then in force are not known (electricity 2026.12.41, gas
+2026.12.24 or newer) are added too. Where nobody holds the card your contract
+was signed on, type your contract's figures in that entry's settings, for gas
+the yearly fee too; electricity takes them for a fixed or dynamic contract
+only. The months before the contract an electricity entry names, as after a
+renewal, stay listed whatever you type. An entry that is not told when you
+signed prices every month as for a new customer and cannot say so: give it
+your contract's start date.
 
 `binary_sensor.*_bill_disagrees` puts both checks in one, each held to the
 same threshold: 5 EUR or 1% of the bill, whichever is more. It is on
@@ -409,11 +417,13 @@ works it out from your own last yearly bill instead:
   months before it that entry does not price, though that is the old
   contract's price. When the
   entry checking the bill cannot give its prices, not loaded, refusing or
-  unable to read the card the contract was signed on just now (gas 2026.12.3
-  or newer), the amount of the same period stands, or none shows, with the
-  reason in
-  `last_error`, and nothing is proposed: not the bill's price, which on an
-  index can be far below today's. A disabled entry checks nothing.
+  unable to read the card the contract was signed on just now (on gas,
+  2026.12.3 or newer), the amount of the same period stands, or none shows,
+  with the reason in `last_error`, and nothing is proposed: not the bill's
+  price, which on an index can be far below today's. No amount shows at all
+  when a gas entry (2026.12.24 or newer) says that it has neither that card
+  nor your contract's figures typed in its settings: its prices are then a new
+  customer's. A disabled entry checks nothing.
 
 The state is the advance to pay until the reading for the next regularisation
 to come to about 0: what the period will cost less the advances invoiced so
